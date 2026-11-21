@@ -24,3 +24,50 @@ body {
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
 }
+
+/* VEYRO — Minimal dark scrollbar */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #334155 transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: #334155;
+  border-radius: 999px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: #64748b;
+}
+/* VEYRO Video.js theme */
+.vjs-veyro {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: #000;
+  color: #fff;
+  font-family: inherit;
+}
+
+.vjs-veyro .vjs-big-play-button {
+  background: linear-gradient(135deg, #ff4757, #ffa502);
+  border: 0;
+  border-radius: 999px;
+}
+
+.vjs-veyro .vjs-play-progress,
+.vjs-veyro .vjs-volume-level {
+  background: #ff4757;
+}
+
+.vjs-veyro .vjs-control-bar {
+  background: linear-gradient(transparent, rgba(0, 0, 0, 0.9));
+}

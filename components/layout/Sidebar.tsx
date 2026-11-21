@@ -1,0 +1,285 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import {
+  Home,
+  Clapperboard,
+  Compass,
+  History,
+  ListVideo,
+  Clock,
+  ThumbsUp,
+  Video,
+  Upload,
+  ChevronDown,
+  ChevronRight,
+  Flame,
+  Sprout,
+  Cpu,
+  Rocket,
+  Languages,
+  X,
+  PanelLeftClose,
+  PanelLeftOpen,
+} from "lucide-react";
+
+type NavItem = {
+  label: string;
+  href: string;
+  icon: typeof Home;
+};
+
+const mainItems: NavItem[] = [
+  { label: "Home", href: "/", icon: Home },
+  { label: "Shorts", href: "/shorts", icon: Clapperboard },
+  { label: "Subscriptions", href: "/subscriptions", icon: ListVideo },
+  { label: "Explore", href: "/explore", icon: Compass },
+];
+
+const libraryItems: NavItem[] = [
+  { label: "History", href: "/history", icon: History },
+  { label: "Playlists", href: "/playlists", icon: ListVideo },
+  { label: "Your videos", href: "/studio/videos", icon: Video },
+  { label: "Watch later", href: "/watch-later", icon: Clock },
+  { label: "Liked videos", href: "/liked", icon: ThumbsUp },
+];
+
+const regionalItems: NavItem[] = [
+  { label: "Kannada Hub", href: "/explore?language=kn", icon: Languages },
+  { label: "Hindi", href: "/explore?language=hi", icon: Flame },
+  { label: "AgriTech", href: "/explore?category=agritech", icon: Sprout },
+  { label: "Hardware & IoT", href: "/explore?category=iot", icon: Cpu },
+  { label: "D2C Startups", href: "/explore?category=d2c", icon: Rocket },
+];
+
+function SectionHeading({
+  children,
+  collapsed,
+}: {
+  children: string;
+  collapsed: boolean;
+}) {
+  if (collapsed) return null;
+
+  return (
+    <h2 className="px-3 pb-2 pt-5 text-xs font-semibold uppercase tracking-[0.15em] text-slate-500">
+      {children}
+    </h2>
+  );
+}
+
+function NavigationLink({
+  item,
+  collapsed,
+  onNavigate,
+}: {
+  item: NavItem;
+  collapsed: boolean;
+  onNavigate?: () => void;
+}) {
+  const Icon = item.icon;
+
+  return (
+    <Link
+      href={item.href}
+      onClick={onNavigate}
+      title={collapsed ? item.label : undefined}
+      className="group flex min-h-11 items-center gap-3 rounded-xl px-3 py-2 text-sm text-slate-300 transition hover:bg-[#1E293B] hover:text-white"
+    >
+      <Icon
+        size={20}
+        strokeWidth={1.8}
+        className="shrink-0 transition group-hover:text-[#FFA502]"
+      />
+      {!collapsed && <span className="truncate">{item.label}</span>}
+    </Link>
+  );
+}
+
+export default function Sidebar() {
+  const [collapsed, setCollapsed] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [regionalOpen, setRegionalOpen] = useState(true);
+
+  useEffect(() => {
+    function handleToggle() {
+      setCollapsed((value) => !value);
+      setMobileOpen((value) => !value);
+    }
+
+    window.addEventListener("veyro:sidebar-toggle", handleToggle);
+
+    return () => {
+      window.removeEventListener("veyro:sidebar-toggle", handleToggle);
+    };
+  }, []);
+
+  function closeMobile() {
+    setMobileOpen(false);
+  }
+
+  function renderNavigation(isCollapsed: boolean, onNavigate?: () => void) {
+    return (
+      <>
+        <div className="space-y-1">
+          {mainItems.map((item) => (
+            <NavigationLink
+              key={item.label}
+              item={item}
+              collapsed={isCollapsed}
+              onNavigate={onNavigate}
+            />
+          ))}
+        </div>
+
+        <div className="my-4 border-t border-slate-800" />
+
+        <SectionHeading collapsed={isCollapsed}>You</SectionHeading>
+
+        <div className="space-y-1">
+          {libraryItems.map((item) => (
+            <NavigationLink
+              key={item.label}
+              item={item}
+              collapsed={isCollapsed}
+              onNavigate={onNavigate}
+            />
+          ))}
+        </div>
+
+        <div className="my-4 border-t border-slate-800" />
+
+        <SectionHeading collapsed={isCollapsed}>Creator tools</SectionHeading>
+
+        <div className="space-y-1">
+          <NavigationLink
+            item={{
+              label: "Creator Studio",
+              href: "/studio",
+              icon: Video,
+            }}
+            collapsed={isCollapsed}
+            onNavigate={onNavigate}
+          />
+          <NavigationLink
+            item={{
+              label: "Upload video",
+              href: "/studio/upload",
+              icon: Upload,
+            }}
+            collapsed={isCollapsed}
+            onNavigate={onNavigate}
+          />
+        </div>
+
+        <div className="my-4 border-t border-slate-800" />
+
+        <div className="flex items-center justify-between px-3">
+          <SectionHeading collapsed={isCollapsed}>Discover</SectionHeading>
+
+          {!isCollapsed && (
+            <button
+              type="button"
+              aria-label="Toggle regional categories"
+              onClick={() => setRegionalOpen((value) => !value)}
+              className="rounded-lg p-1 text-slate-400 hover:bg-slate-800 hover:text-white"
+            >
+              {regionalOpen ? (
+                <ChevronDown size={16} />
+              ) : (
+                <ChevronRight size={16} />
+              )}
+            </button>
+          )}
+        </div>
+
+        {(isCollapsed || regionalOpen) && (
+          <div className="space-y-1">
+            {regionalItems.map((item) => (
+              <NavigationLink
+                key={item.label}
+                item={item}
+                collapsed={isCollapsed}
+                onNavigate={onNavigate}
+              />
+            ))}
+          </div>
+        )}
+
+        {!isCollapsed && (
+          <div className="mx-2 mb-4 mt-6 rounded-xl border border-slate-800 bg-gradient-to-br from-[#1E293B] to-[#0B0F19] p-3">
+            <p className="text-sm font-semibold text-white">
+              Made for creators
+            </p>
+            <p className="mt-1 text-xs leading-5 text-slate-400">
+              Watch. Create. Belong.
+            </p>
+            <div className="mt-3 h-1 overflow-hidden rounded-full bg-slate-700">
+              <div className="h-full w-2/3 rounded-full bg-gradient-to-r from-[#FF4757] to-[#FFA502]" />
+            </div>
+          </div>
+        )}
+      </>
+    );
+  }
+
+  return (
+    <>
+      {/* Desktop sidebar */}
+      <aside
+        className={`sticky top-16 hidden h-[calc(100vh-4rem)] shrink-0 overflow-y-auto border-r border-slate-800 bg-[#0B0F19] px-2 pb-5 transition-[width] duration-200 lg:block ${
+          collapsed ? "w-[76px]" : "w-60"
+        }`}
+      >
+        <div className="flex items-center justify-end py-2">
+          <button
+            type="button"
+            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            onClick={() => setCollapsed((value) => !value)}
+            className="flex h-9 w-9 items-center justify-center rounded-full text-slate-400 transition hover:bg-[#1E293B] hover:text-white"
+          >
+            {collapsed ? (
+              <PanelLeftOpen size={19} />
+            ) : (
+              <PanelLeftClose size={19} />
+            )}
+          </button>
+        </div>
+
+        {renderNavigation(collapsed)}
+      </aside>
+
+      {/* Mobile overlay */}
+      {mobileOpen && (
+        <div className="fixed inset-0 z-50 lg:hidden">
+          <button
+            type="button"
+            aria-label="Close navigation"
+            onClick={closeMobile}
+            className="absolute inset-0 bg-black/60"
+          />
+
+          <aside className="absolute bottom-0 left-0 top-0 w-[min(82vw,300px)] overflow-y-auto border-r border-slate-700 bg-[#0B0F19] px-3 pb-6 pt-3 shadow-2xl">
+            <div className="mb-4 flex h-12 items-center justify-between border-b border-slate-800 px-1 pb-3">
+              <span className="text-lg font-bold tracking-wide text-white">
+                VEY<span className="text-[#FF4757]">R</span>O
+              </span>
+
+              <button
+                type="button"
+                aria-label="Close navigation"
+                onClick={closeMobile}
+                className="rounded-full p-2 text-slate-300 hover:bg-[#1E293B]"
+              >
+                <X size={21} />
+              </button>
+            </div>
+
+            {renderNavigation(false, closeMobile)}
+          </aside>
+        </div>
+      )}
+    </>
+  );
+}
