@@ -4,60 +4,26 @@ import { useMemo, useState } from "react";
 import { Clock3, Eye } from "lucide-react";
 import CategoryFilter from "@/components/home/CategoryFilter";
 import EmptyState from "@/components/home/EmptyState";
-import VideoCard, { type FeedVideo } from "@/components/home/VideoCard";
+import VideoCard from "@/components/home/VideoCard";
+import {
+  filterAndSortVideos,
+  type FeedVideo,
+  type VideoSortOption,
+} from "@/features/videos";
 
 type Props = {
   videos: FeedVideo[];
   loadError?: boolean;
 };
 
-function matchesCategory(video: FeedVideo, category: string) {
-  if (category === "All") return true;
-
-  const categoryText = (video.category ?? "").toLowerCase();
-  const languageText = (video.language ?? "").toLowerCase();
-  const tagsText = (video.tags ?? []).join(" ").toLowerCase();
-
-  if (category === "Kannada Hub") {
-    return (
-      languageText.includes("kannada") ||
-      categoryText.includes("kannada") ||
-      tagsText.includes("kannada")
-    );
-  }
-
-  if (category === "Hindi") {
-    return (
-      languageText.includes("hindi") ||
-      categoryText.includes("hindi") ||
-      tagsText.includes("hindi")
-    );
-  }
-
-  const term = category.toLowerCase();
-
-  return categoryText.includes(term) || tagsText.includes(term);
-}
-
 export default function VideoGrid({ videos, loadError = false }: Props) {
   const [category, setCategory] = useState("All");
-  const [sort, setSort] = useState<"latest" | "popular">("latest");
+  const [sort, setSort] = useState<VideoSortOption>("latest");
 
-  const filteredVideos = useMemo(() => {
-    const results = videos.filter((video) => matchesCategory(video, category));
-
-    results.sort((a, b) => {
-      if (sort === "popular") {
-        return (b.view_count ?? 0) - (a.view_count ?? 0);
-      }
-
-      return (
-        new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
-      );
-    });
-
-    return results;
-  }, [videos, category, sort]);
+  const filteredVideos = useMemo(
+    () => filterAndSortVideos(videos, category, sort),
+    [videos, category, sort],
+  );
 
   const resetFilters = () => {
     setCategory("All");
@@ -66,7 +32,7 @@ export default function VideoGrid({ videos, loadError = false }: Props) {
 
   return (
     <section id="video-discovery" className="scroll-mt-6">
-      <div className="sticky top-0 z-20 -mx-4 mb-5 border-b border-white/[0.06] bg-[#0B0F19]/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
+      <div className="sticky top-0 z-20 -mx-4 mb-5 border-b border-white/[0.06] bg-veyro-bg/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
         <CategoryFilter
           activeCategory={category}
           onCategoryChange={setCategory}
@@ -79,23 +45,27 @@ export default function VideoGrid({ videos, loadError = false }: Props) {
             {category === "All" ? "Explore videos" : category}
           </h2>
 
-          <p className="mt-1 text-xs text-[#94A3B8]">
+          <p className="mt-1 text-xs text-veyro-muted">
             {filteredVideos.length}{" "}
             {filteredVideos.length === 1 ? "video" : "videos"}
           </p>
         </div>
 
         <div className="flex items-center gap-1 text-xs">
-          <Clock3 size={15} className="mr-1 text-[#94A3B8]" />
+          <Clock3
+            size={15}
+            className="mr-1 text-veyro-muted"
+            aria-hidden="true"
+          />
 
           <button
             type="button"
             onClick={() => setSort("latest")}
             aria-pressed={sort === "latest"}
-            className={`rounded-lg px-3 py-2 transition ${
+            className={`rounded-lg px-3 py-2 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral ${
               sort === "latest"
-                ? "bg-[#1E293B] text-white"
-                : "text-[#94A3B8] hover:text-white"
+                ? "bg-veyro-surface text-white"
+                : "text-veyro-muted hover:text-white"
             }`}
           >
             Latest
@@ -105,13 +75,13 @@ export default function VideoGrid({ videos, loadError = false }: Props) {
             type="button"
             onClick={() => setSort("popular")}
             aria-pressed={sort === "popular"}
-            className={`flex items-center gap-1 rounded-lg px-3 py-2 transition ${
+            className={`flex items-center gap-1 rounded-lg px-3 py-2 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral ${
               sort === "popular"
-                ? "bg-[#1E293B] text-white"
-                : "text-[#94A3B8] hover:text-white"
+                ? "bg-veyro-surface text-white"
+                : "text-veyro-muted hover:text-white"
             }`}
           >
-            <Eye size={14} />
+            <Eye size={14} aria-hidden="true" />
             Popular
           </button>
         </div>

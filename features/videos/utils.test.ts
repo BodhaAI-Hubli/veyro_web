@@ -1,0 +1,103 @@
+import { describe, expect, it } from "vitest";
+import {
+  filterAndSortVideos,
+  formatViews,
+  getVideoChannel,
+  matchesCategory,
+  normalizeSearchQuery,
+  timeAgo,
+  toFeedVideo,
+} from "./utils";
+import type { FeedVideo } from "./types";
+
+describe("features/videos/utils", () => {
+  it("formats view counts into readable strings", () => {
+    expect(formatViews(null)).toBe("0 views");
+    expect(formatViews(-5)).toBe("0 views");
+    expect(formatViews(420)).toBe("420 views");
+    expect(formatViews(1_500)).toBe("1.5K views");
+    expect(formatViews(2_300_000)).toBe("2.3M views");
+  });
+
+  it("formats relative timestamps and handles invalid/empty values safely", () => {
+    const now = Date.parse("2026-12-01T12:00:00.000Z");
+
+    expect(timeAgo("", now)).toBe("");
+    expect(timeAgo("not-a-date", now)).toBe("");
+    expect(timeAgo("2026-12-01T11:45:00.000Z", now)).toBe("15m ago");
+    expect(timeAgo("2026-12-01T09:00:00.000Z", now)).toBe("3h ago");
+    expect(timeAgo("2026-11-28T12:00:00.000Z", now)).toBe("3d ago");
+  });
+
+  it("extracts channel metadata from array or object relations", () => {
+    const single = toFeedVideo({
+      id: "v1",
+      title: "Test",
+      status: "ready",
+      visibility: "public",
+    });
+    expect(getVideoChannel(single)).toBeNull();
+
+    const withArray: FeedVideo = {
+      ...single,
+      channels: [{ channel_name: "A", handle: "a", avatar_url: null }],
+    };
+    expect(getVideoChannel(withArray)?.handle).toBe("a");
+  });
+
+  it("matches categories by language, category, or tags", () => {
+    const kannadaVideo: FeedVideo = {
+      ...toFeedVideo({
+        id: "v1",
+        title: "Farm sensor",
+        status: "ready",
+        visibility: "public",
+      }),
+      language: "Kannada",
+      category: "AgriTech",
+      tags: ["iot"],
+    };
+
+    expect(matchesCategory(kannadaVideo, "All")).toBe(true);
+    expect(matchesCategory(kannadaVideo, "Kannada Hub")).toBe(true);
+    expect(matchesCategory(kannadaVideo, "AgriTech")).toBe(true);
+    expect(matchesCategory(kannadaVideo, "Hindi")).toBe(false);
+  });
+
+  it("filters and sorts videos by popular and latest without mutating input", () => {
+    const videos: FeedVideo[] = [
+      {
+        ...toFeedVideo({
+          id: "older",
+          title: "Older",
+          status: "ready",
+          visibility: "public",
+        }),
+        created_at: "2026-11-01T00:00:00.000Z",
+        view_count: 500,
+      },
+      {
+        ...toFeedVideo({
+          id: "newer",
+          title: "Newer",
+          status: "ready",
+          visibility: "public",
+        }),
+        created_at: "2026-11-20T00:00:00.000Z",
+        view_count: 100,
+      },
+    ];
+
+    const byLatest = filterAndSortVideos(videos, "All", "latest");
+    expect(byLatest.map((v) => v.id)).toEqual(["newer", "older"]);
+
+    const byPopular = filterAndSortVideos(videos, "All", "popular");
+    expect(byPopular.map((v) => v.id)).toEqual(["older", "newer"]);
+    expect(videos[0]?.id).toBe("older");
+  });
+
+  it("normalizes search queries", () => {
+    expect(normalizeSearchQuery("   kannada   tech  ")).toBe("kannada tech");
+    expect(normalizeSearchQuery("   ")).toBe("");
+  });
+});

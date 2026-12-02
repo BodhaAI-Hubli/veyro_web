@@ -32,10 +32,10 @@ export default function CategoryFilter({
             type="button"
             onClick={() => onCategoryChange(category)}
             aria-pressed={active}
-            className={`shrink-0 rounded-full border px-4 py-2.5 text-xs font-medium transition ${
+            className={`shrink-0 rounded-pill border px-4 py-2.5 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral ${
               active
-                ? "border-transparent bg-gradient-to-r from-[#FF4757] to-[#FFA502] text-white"
-                : "border-white/10 bg-[#1E293B]/70 text-[#CBD5E1] hover:border-white/25 hover:text-white"
+                ? "border-transparent bg-gradient-to-r from-veyro-coral to-veyro-gold text-white"
+                : "border-white/10 bg-veyro-surface/70 text-veyro-secondary hover:border-white/25 hover:text-white"
             }`}
           >
             {category}

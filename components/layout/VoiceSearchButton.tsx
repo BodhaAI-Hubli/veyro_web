@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Mic, MicOff } from "lucide-react";
+import { IconButton } from "@/components/ui";
 
 type Props = {
   onResult: (text: string) => void;
@@ -63,18 +64,13 @@ export default function VoiceSearchButton({ onResult }: Props) {
   }
 
   return (
-    <button
-      type="button"
+    <IconButton
       onClick={startVoiceSearch}
       aria-label={listening ? "Listening" : "Voice search"}
       title={listening ? "Listening..." : "Voice search"}
-      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition ${
-        listening
-          ? "bg-[#FF4757] text-white"
-          : "bg-[#1E293B] text-slate-200 hover:bg-slate-700"
-      }`}
+      variant={listening ? "accent" : "surface"}
     >
       {listening ? <MicOff size={19} /> : <Mic size={19} />}
-    </button>
+    </IconButton>
   );
 }

@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useUser } from "@clerk/nextjs";
@@ -15,6 +14,7 @@ import {
   Video,
   ChevronRight,
 } from "lucide-react";
+import { Avatar, IconButton } from "@/components/ui";
 
 const navItems = [
   { label: "Home", href: "/", icon: Home },
@@ -41,7 +41,7 @@ export default function MobileBottomNav() {
             className="absolute inset-0 bg-black/60"
           />
 
-          <div className="absolute bottom-[76px] left-1/2 w-[calc(100%-32px)] max-w-sm -translate-x-1/2 rounded-2xl border border-slate-700 bg-[#1E293B] p-4 shadow-2xl">
+          <div className="absolute bottom-[76px] left-1/2 w-[calc(100%-32px)] max-w-sm -translate-x-1/2 rounded-card border border-slate-700 bg-veyro-surface p-4 shadow-2xl">
             <div className="mb-3 flex items-center justify-between">
               <div>
                 <h2 className="font-semibold text-white">Create on VEYRO</h2>
@@ -50,22 +50,21 @@ export default function MobileBottomNav() {
                 </p>
               </div>
 
-              <button
-                type="button"
+              <IconButton
                 aria-label="Close create menu"
                 onClick={() => setCreateOpen(false)}
-                className="rounded-full p-2 text-slate-400 transition hover:bg-slate-700 hover:text-white"
+                variant="subtle"
               >
                 <X size={20} />
-              </button>
+              </IconButton>
             </div>
 
             <Link
               href="/studio/upload"
               onClick={() => setCreateOpen(false)}
-              className="flex items-center gap-3 rounded-xl p-3 transition hover:bg-slate-700"
+              className="flex items-center gap-3 rounded-control p-3 transition hover:bg-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral"
             >
-              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#FF4757] to-[#FFA502] text-white">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-control bg-gradient-to-br from-veyro-coral to-veyro-gold text-white">
                 <Upload size={22} />
               </span>
 
@@ -84,9 +83,9 @@ export default function MobileBottomNav() {
             <Link
               href="/studio/shorts/create"
               onClick={() => setCreateOpen(false)}
-              className="flex items-center gap-3 rounded-xl p-3 transition hover:bg-slate-700"
+              className="flex items-center gap-3 rounded-control p-3 transition hover:bg-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral"
             >
-              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#FF4757] to-[#FFA502] text-white">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-control bg-gradient-to-br from-veyro-coral to-veyro-gold text-white">
                 <Clapperboard size={22} />
               </span>
 
@@ -108,7 +107,7 @@ export default function MobileBottomNav() {
       {/* Mobile bottom navigation */}
       <nav
         aria-label="Mobile navigation"
-        className="fixed inset-x-0 bottom-0 z-50 border-t border-slate-800 bg-[#0B0F19]/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-50 border-t border-slate-800 bg-veyro-bg/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:hidden"
       >
         <div className="mx-auto grid h-16 max-w-lg grid-cols-5">
           {navItems.map((item) => {
@@ -122,9 +121,9 @@ export default function MobileBottomNav() {
                   onClick={() => setCreateOpen((value) => !value)}
                   aria-label="Create content"
                   aria-expanded={createOpen}
-                  className="flex min-w-0 flex-col items-center justify-center gap-1 text-slate-300 transition hover:text-white"
+                  className="flex min-w-0 flex-col items-center justify-center gap-1 text-slate-300 transition hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral"
                 >
-                  <span className="flex h-9 w-12 items-center justify-center rounded-full bg-gradient-to-r from-[#FF4757] to-[#FFA502] text-white shadow-lg shadow-[#FF4757]/15">
+                  <span className="flex h-9 w-12 items-center justify-center rounded-pill bg-gradient-to-r from-veyro-coral to-veyro-gold text-white shadow-lg shadow-veyro-coral/15">
                     {createOpen ? <X size={24} /> : <Plus size={25} />}
                   </span>
 
@@ -145,33 +144,20 @@ export default function MobileBottomNav() {
                 href={item.href}
                 aria-label={item.label}
                 aria-current={active ? "page" : undefined}
-                className={`flex min-w-0 flex-col items-center justify-center gap-1 transition ${
-                  active ? "text-[#FF4757]" : "text-slate-400 hover:text-white"
+                className={`flex min-w-0 flex-col items-center justify-center gap-1 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral ${
+                  active
+                    ? "text-veyro-coral"
+                    : "text-slate-400 hover:text-white"
                 }`}
               >
                 {item.label === "You" ? (
-                  <span
-                    className={`flex h-7 w-7 items-center justify-center overflow-hidden rounded-full p-[2px] ${
-                      active
-                        ? "bg-gradient-to-br from-[#FF4757] to-[#FFA502]"
-                        : "bg-slate-600"
-                    }`}
-                  >
-                    <span className="flex h-full w-full items-center justify-center overflow-hidden rounded-full bg-[#0B0F19]">
-                      {isLoaded && isSignedIn && user?.imageUrl ? (
-                        <Image
-                          src={user.imageUrl}
-                          alt="Your profile"
-                          width={28}
-                          height={28}
-                          unoptimized
-                          className="h-full w-full object-cover"
-                        />
-                      ) : (
-                        <CircleUserRound size={19} className="text-slate-300" />
-                      )}
-                    </span>
-                  </span>
+                  <Avatar
+                    src={isLoaded && isSignedIn ? user?.imageUrl : null}
+                    alt="Your profile"
+                    size="xs"
+                    ring={active}
+                    className={active ? "" : "bg-slate-600 p-[2px]"}
+                  />
                 ) : (
                   <Icon size={22} strokeWidth={active ? 2.4 : 1.8} />
                 )}

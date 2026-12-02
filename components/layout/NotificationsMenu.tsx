@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Bell, CheckCheck, Heart, MessageCircle, UserPlus } from "lucide-react";
+import { IconButton } from "@/components/ui";
 
 type Notification = {
   id: number;
@@ -72,24 +73,24 @@ export default function NotificationsMenu() {
 
   return (
     <div ref={menuRef} className="relative">
-      <button
-        type="button"
+      <IconButton
         aria-label={`Notifications${unreadCount ? `, ${unreadCount} unread` : ""}`}
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
-        className="relative flex h-10 w-10 items-center justify-center rounded-full text-slate-200 hover:bg-slate-800"
+        variant="ghost"
+        className="relative text-slate-200"
       >
         <Bell size={21} />
 
         {unreadCount > 0 && (
-          <span className="absolute right-1 top-0 flex h-[17px] min-w-[17px] items-center justify-center rounded-full border-2 border-[#0B0F19] bg-[#FF4757] px-1 text-[9px] font-bold text-white">
+          <span className="absolute right-1 top-0 flex h-[17px] min-w-[17px] items-center justify-center rounded-pill border-2 border-veyro-bg bg-veyro-coral px-1 text-[9px] font-bold text-white">
             {unreadCount > 9 ? "9+" : unreadCount}
           </span>
         )}
-      </button>
+      </IconButton>
 
       {open && (
-        <section className="absolute right-0 top-12 z-50 w-[min(360px,calc(100vw-24px))] overflow-hidden rounded-2xl border border-slate-700 bg-[#1E293B] shadow-2xl">
+        <section className="absolute right-0 top-12 z-50 w-[min(360px,calc(100vw-24px))] overflow-hidden rounded-card border border-slate-700 bg-veyro-surface shadow-2xl">
           <div className="flex items-center justify-between border-b border-slate-700 p-4">
             <div>
               <h2 className="font-semibold text-white">Notifications</h2>
@@ -99,15 +100,14 @@ export default function NotificationsMenu() {
             </div>
 
             {unreadCount > 0 && (
-              <button
-                type="button"
+              <IconButton
                 onClick={markAllAsRead}
                 title="Mark all as read"
                 aria-label="Mark all as read"
-                className="rounded-full p-2 text-slate-300 hover:bg-slate-700"
+                variant="subtle"
               >
                 <CheckCheck size={19} />
-              </button>
+              </IconButton>
             )}
           </div>
 
@@ -122,11 +122,11 @@ export default function NotificationsMenu() {
                   type="button"
                   key={item.id}
                   onClick={() => markAsRead(item.id)}
-                  className={`flex w-full items-start gap-3 border-b border-slate-700/60 p-4 text-left hover:bg-slate-700/60 ${
+                  className={`flex w-full items-start gap-3 border-b border-slate-700/60 p-4 text-left hover:bg-slate-700/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-veyro-coral ${
                     item.read ? "" : "bg-slate-800/50"
                   }`}
                 >
-                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-700 text-[#FFA502]">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-pill bg-slate-700 text-veyro-gold">
                     {renderIcon(item.type)}
                   </span>
 
@@ -140,7 +140,7 @@ export default function NotificationsMenu() {
                   </span>
 
                   {!item.read && (
-                    <span className="mt-2 h-2 w-2 shrink-0 rounded-full bg-[#FF4757]" />
+                    <span className="mt-2 h-2 w-2 shrink-0 rounded-pill bg-veyro-coral" />
                   )}
                 </button>
               ))

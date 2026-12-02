@@ -1,6 +1,5 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
@@ -28,9 +27,8 @@ import {
   Plus,
   CreditCard,
   Globe,
-  X,
-  LoaderCircle,
 } from "lucide-react";
+import { Avatar, Button, Modal, Skeleton } from "@/components/ui";
 
 const sections = [
   {
@@ -178,11 +176,11 @@ export default function ProfilePage() {
 
   if (!isLoaded) {
     return (
-      <main className="min-h-screen bg-[#0B0F19] px-4 pb-24 pt-6 text-white">
-        <div className="mx-auto max-w-2xl animate-pulse space-y-4">
-          <div className="h-8 w-40 rounded bg-slate-800" />
-          <div className="h-28 rounded-2xl bg-[#1E293B]" />
-          <div className="h-60 rounded-2xl bg-[#1E293B]" />
+      <main className="min-h-screen bg-veyro-bg px-4 pb-24 pt-6 text-white">
+        <div className="mx-auto max-w-2xl space-y-4">
+          <Skeleton rounded="sm" className="h-8 w-40" />
+          <Skeleton rounded="lg" className="h-28 w-full" />
+          <Skeleton rounded="lg" className="h-60 w-full" />
         </div>
       </main>
     );
@@ -190,10 +188,10 @@ export default function ProfilePage() {
 
   if (!isSignedIn) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-[#0B0F19] px-5 pb-24 text-white">
-        <section className="w-full max-w-sm rounded-2xl border border-slate-800 bg-[#1E293B] p-6 text-center">
-          <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-gradient-to-br from-[#FF4757] to-[#FFA502]">
-            <CircleUserRound size={32} />
+      <main className="flex min-h-screen items-center justify-center bg-veyro-bg px-5 pb-24 text-white">
+        <section className="w-full max-w-sm rounded-card border border-slate-800 bg-veyro-surface p-6 text-center">
+          <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-pill bg-gradient-to-br from-veyro-coral to-veyro-gold">
+            <CircleUserRound size={32} aria-hidden="true" />
           </div>
 
           <h1 className="text-xl font-bold">Welcome to VEYRO</h1>
@@ -203,23 +201,23 @@ export default function ProfilePage() {
 
           <Link
             href="/sign-in"
-            className="mt-6 flex min-h-12 items-center justify-center rounded-xl bg-gradient-to-r from-[#FF4757] to-[#FFA502] font-semibold text-white"
+            className="mt-6 flex min-h-12 items-center justify-center rounded-control bg-gradient-to-r from-veyro-coral to-veyro-gold font-semibold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral"
           >
             Sign in
           </Link>
 
           <Link
             href="/sign-up"
-            className="mt-3 flex min-h-12 items-center justify-center rounded-xl border border-slate-700 text-sm text-slate-200 hover:bg-slate-800"
+            className="mt-3 flex min-h-12 items-center justify-center rounded-control border border-slate-700 text-sm text-slate-200 hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral"
           >
             Create an account
           </Link>
 
           <Link
             href="/"
-            className="mt-5 inline-flex items-center gap-2 text-sm text-slate-400 hover:text-white"
+            className="mt-5 inline-flex items-center gap-2 text-sm text-slate-400 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral"
           >
-            <ArrowLeft size={16} />
+            <ArrowLeft size={16} aria-hidden="true" />
             Back to VEYRO
           </Link>
         </section>
@@ -228,18 +226,16 @@ export default function ProfilePage() {
   }
 
   const displayName = user.fullName || user.username || "VEYRO Creator";
-
   const email = user.primaryEmailAddress?.emailAddress || "";
 
   return (
-    <main className="min-h-screen bg-[#0B0F19] px-3 pb-28 pt-4 text-white sm:px-5 sm:pt-6 lg:pb-8">
+    <main className="min-h-screen bg-veyro-bg px-3 pb-28 pt-4 text-white sm:px-5 sm:pt-6 lg:pb-8">
       <div className="mx-auto max-w-2xl">
-        {/* Navigation header */}
         <header className="mb-5 flex items-center gap-3">
           <Link
             href="/"
             aria-label="Back to VEYRO home"
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-slate-800 text-slate-300 transition hover:bg-[#1E293B] hover:text-white"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-pill border border-slate-800 text-slate-300 transition hover:bg-veyro-surface hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral"
           >
             <ArrowLeft size={20} />
           </Link>
@@ -253,32 +249,22 @@ export default function ProfilePage() {
 
           <Link
             href="/"
-            className="flex h-10 items-center gap-2 rounded-full px-3 text-sm text-slate-300 transition hover:bg-[#1E293B] hover:text-white"
+            className="flex h-10 items-center gap-2 rounded-pill px-3 text-sm text-slate-300 transition hover:bg-veyro-surface hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral"
           >
-            <Home size={18} />
+            <Home size={18} aria-hidden="true" />
             <span className="hidden sm:inline">Home</span>
           </Link>
         </header>
 
-        {/* Profile card */}
-        <section className="overflow-hidden rounded-2xl border border-slate-700 bg-[#1E293B]">
+        <section className="overflow-hidden rounded-card border border-slate-700 bg-veyro-surface">
           <div className="flex items-center gap-3 p-4 sm:gap-4 sm:p-5">
-            <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gradient-to-br from-[#FF4757] to-[#FFA502] p-[2px]">
-              <div className="flex h-full w-full items-center justify-center overflow-hidden rounded-full bg-[#0B0F19]">
-                {user.imageUrl ? (
-                  <Image
-                    src={user.imageUrl}
-                    alt="Profile photo"
-                    width={64}
-                    height={64}
-                    unoptimized
-                    className="h-full w-full object-cover"
-                  />
-                ) : (
-                  <CircleUserRound size={32} />
-                )}
-              </div>
-            </div>
+            <Avatar
+              src={user.imageUrl}
+              alt={`${displayName} profile photo`}
+              name={displayName}
+              size="xl"
+              ring
+            />
 
             <div className="min-w-0 flex-1">
               <h2 className="truncate text-lg font-bold">{displayName}</h2>
@@ -293,7 +279,7 @@ export default function ProfilePage() {
             <Link
               href="/profile/edit"
               aria-label="Edit profile"
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-slate-600 text-slate-300 hover:bg-slate-700"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-pill border border-slate-600 text-slate-300 hover:bg-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral"
             >
               <UserRoundPen size={19} />
             </Link>
@@ -302,30 +288,29 @@ export default function ProfilePage() {
           <div className="grid grid-cols-2 border-t border-slate-700">
             <Link
               href="/profile/edit"
-              className="flex min-h-12 items-center justify-center gap-2 border-r border-slate-700 px-2 text-sm font-medium text-slate-200 hover:bg-slate-800"
+              className="flex min-h-12 items-center justify-center gap-2 border-r border-slate-700 px-2 text-sm font-medium text-slate-200 hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-veyro-coral"
             >
-              <UserRoundPen size={17} />
+              <UserRoundPen size={17} aria-hidden="true" />
               Edit profile
             </Link>
 
             <Link
               href="/settings/accounts"
-              className="flex min-h-12 items-center justify-center gap-2 px-2 text-sm font-medium text-slate-200 hover:bg-slate-800"
+              className="flex min-h-12 items-center justify-center gap-2 px-2 text-sm font-medium text-slate-200 hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-veyro-coral"
             >
-              <Plus size={18} />
+              <Plus size={18} aria-hidden="true" />
               Accounts
             </Link>
           </div>
         </section>
 
-        {/* Navigation sections */}
         {sections.map((section) => (
           <section key={section.title} className="mt-6">
             <h2 className="mb-2 px-1 text-xs font-semibold uppercase tracking-[0.15em] text-slate-500">
               {section.title}
             </h2>
 
-            <div className="overflow-hidden rounded-2xl border border-slate-800 bg-[#111827] p-1.5 sm:p-2">
+            <div className="overflow-hidden rounded-card border border-slate-800 bg-veyro-surface-alt p-1.5 sm:p-2">
               {section.items.map((item) => {
                 const Icon = item.icon;
                 const active =
@@ -337,20 +322,20 @@ export default function ProfilePage() {
                     key={item.label}
                     href={item.href}
                     aria-current={active ? "page" : undefined}
-                    className={`group flex min-h-[60px] items-center gap-3 rounded-xl px-3 py-2.5 transition sm:gap-4 sm:px-4 ${
+                    className={`group flex min-h-[60px] items-center gap-3 rounded-control px-3 py-2.5 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral sm:gap-4 sm:px-4 ${
                       active
-                        ? "bg-[#1E293B] text-white"
-                        : "text-slate-200 hover:bg-[#1E293B]"
+                        ? "bg-veyro-surface text-white"
+                        : "text-slate-200 hover:bg-veyro-surface"
                     }`}
                   >
                     <span
-                      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition ${
+                      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-control transition ${
                         active
-                          ? "bg-gradient-to-br from-[#FF4757] to-[#FFA502] text-white"
-                          : "bg-[#1E293B] text-slate-300 group-hover:text-[#FFA502]"
+                          ? "bg-gradient-to-br from-veyro-coral to-veyro-gold text-white"
+                          : "bg-veyro-surface text-slate-300 group-hover:text-veyro-gold"
                       }`}
                     >
-                      <Icon size={20} strokeWidth={1.8} />
+                      <Icon size={20} strokeWidth={1.8} aria-hidden="true" />
                     </span>
 
                     <span className="min-w-0 flex-1">
@@ -364,6 +349,7 @@ export default function ProfilePage() {
 
                     <ChevronRight
                       size={18}
+                      aria-hidden="true"
                       className="shrink-0 text-slate-600 group-hover:text-slate-300"
                     />
                   </Link>
@@ -373,15 +359,14 @@ export default function ProfilePage() {
           </section>
         ))}
 
-        {/* Sign out */}
         <button
           type="button"
           onClick={() => setConfirmSignOut(true)}
-          className="mt-6 flex min-h-12 w-full items-center gap-3 rounded-xl border border-red-500/20 bg-red-500/5 px-4 py-3 text-sm font-semibold text-[#FF6B78] transition hover:bg-red-500/10"
+          className="mt-6 flex min-h-12 w-full items-center gap-3 rounded-control border border-red-500/20 bg-red-500/5 px-4 py-3 text-sm font-semibold text-[#FF6B78] transition hover:bg-red-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral"
         >
-          <LogOut size={20} />
+          <LogOut size={20} aria-hidden="true" />
           Sign out
-          <ChevronRight size={18} className="ml-auto" />
+          <ChevronRight size={18} className="ml-auto" aria-hidden="true" />
         </button>
 
         <p className="mt-6 text-center text-xs tracking-wide text-slate-600">
@@ -389,64 +374,31 @@ export default function ProfilePage() {
         </p>
       </div>
 
-      {/* Sign-out confirmation */}
-      {confirmSignOut && (
-        <div
-          className="fixed inset-0 z-[70] flex items-end justify-center bg-black/65 p-3 sm:items-center"
-          onClick={() => !signingOut && setConfirmSignOut(false)}
-        >
-          <section
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="signout-title"
-            className="w-full max-w-sm rounded-2xl border border-slate-700 bg-[#1E293B] p-5 shadow-2xl"
-            onClick={(event) => event.stopPropagation()}
+      <Modal
+        open={confirmSignOut}
+        onClose={() => setConfirmSignOut(false)}
+        disableClose={signingOut}
+        title="Sign out of VEYRO?"
+        description="You'll need to sign in again to access your account and creator tools."
+      >
+        <div className="mt-5 grid grid-cols-2 gap-3">
+          <Button
+            variant="outline"
+            disabled={signingOut}
+            onClick={() => setConfirmSignOut(false)}
           >
-            <div className="mb-4 flex items-center justify-between">
-              <h2 id="signout-title" className="text-lg font-bold">
-                Sign out of VEYRO?
-              </h2>
-              <button
-                type="button"
-                aria-label="Close confirmation"
-                disabled={signingOut}
-                onClick={() => setConfirmSignOut(false)}
-                className="rounded-full p-2 text-slate-400 hover:bg-slate-700 hover:text-white"
-              >
-                <X size={19} />
-              </button>
-            </div>
+            Cancel
+          </Button>
 
-            <div className="text-sm leading-6 text-slate-400">
-              You&apos;ll need to sign in again to access your account and
-              creator tools.
-            </div>
-
-            <div className="mt-5 grid grid-cols-2 gap-3">
-              <button
-                type="button"
-                disabled={signingOut}
-                onClick={() => setConfirmSignOut(false)}
-                className="min-h-11 rounded-xl border border-slate-600 px-3 text-sm font-medium text-white hover:bg-slate-700 disabled:opacity-50"
-              >
-                Cancel
-              </button>
-
-              <button
-                type="button"
-                disabled={signingOut}
-                onClick={handleSignOut}
-                className="flex min-h-11 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#FF4757] to-[#FFA502] px-3 text-sm font-semibold text-white disabled:opacity-60"
-              >
-                {signingOut && (
-                  <LoaderCircle size={16} className="animate-spin" />
-                )}
-                {signingOut ? "Signing out..." : "Sign out"}
-              </button>
-            </div>
-          </section>
+          <Button
+            variant="primary"
+            loading={signingOut}
+            onClick={handleSignOut}
+          >
+            {signingOut ? "Signing out..." : "Sign out"}
+          </Button>
         </div>
-      )}
+      </Modal>
     </main>
   );
 }

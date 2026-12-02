@@ -1,28 +1,51 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #080f19;
+  --foreground: #ffffff;
+  --veyro-bg: #080f19;
+  --veyro-surface: #1e293b;
+  --veyro-surface-alt: #111827;
+  --veyro-popover: #111722;
+  --veyro-studio: #101521;
+  --veyro-coral: #ff4757;
+  --veyro-gold: #ffa502;
+  --veyro-muted: #94a3b8;
+  --veyro-secondary: #cbd5e1;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
+  --color-veyro-bg: var(--veyro-bg);
+  --color-veyro-surface: var(--veyro-surface);
+  --color-veyro-surface-alt: var(--veyro-surface-alt);
+  --color-veyro-popover: var(--veyro-popover);
+  --color-veyro-studio: var(--veyro-studio);
+  --color-veyro-coral: var(--veyro-coral);
+  --color-veyro-gold: var(--veyro-gold);
+  --color-veyro-muted: var(--veyro-muted);
+  --color-veyro-secondary: var(--veyro-secondary);
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  --font-sans:
+    var(--font-plus-jakarta-sans), "Plus Jakarta Sans", ui-sans-serif,
+    system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, monospace;
+
+  --radius-card: 1rem;
+  --radius-control: 0.75rem;
+  --radius-pill: 9999px;
+
+  --spacing-header: 4rem;
+  --spacing-sidebar: 15rem;
+  --spacing-sidebar-collapsed: 4.75rem;
+  --spacing-container: 112.5rem;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-sans);
 }
 
 /* VEYRO — Minimal dark scrollbar */
@@ -48,6 +71,7 @@ body {
 *::-webkit-scrollbar-thumb:hover {
   background: #64748b;
 }
+
 /* VEYRO Video.js theme */
 .vjs-veyro {
   width: 100%;

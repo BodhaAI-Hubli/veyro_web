@@ -1,0 +1,111 @@
+# VEYRO Web — Architecture Guide
+
+This document defines the technical architecture, boundaries, and long-term maintainability rules for **VEYRO Web**.
+
+---
+
+## 1. Tech Stack
+
+| Layer | Technology | Notes |
+| --- | --- | --- |
+| **Framework** | Next.js `16.4.2` (App Router) | `cacheComponents: true`, `partialPrefetching: true`, Turbopack, `proxy.ts` |
+| **Language** | TypeScript `^5` (`strict: true`) | Zero `any` policy enforced by ESLint |
+| **UI / Styling** | React `19.3.0`, Tailwind CSS `^4`, `lucide-react` | Design tokens defined via `@theme inline` in `app/globals.css`; `Plus Jakarta Sans` via `next/font/google` |
+| **Package Manager** | `pnpm` (`11.20.0`) | `pnpm-lock.yaml` is the source of truth |
+| **Authentication** | Clerk (`@clerk/nextjs`) | Route protection in `proxy.ts`; `<ClerkProvider>` in `app/layout.tsx` |
+| **Database** | Supabase PostgreSQL (`@supabase/supabase-js`) | **Database only** — uses Clerk's native Third-Party Auth JWT (`auth.jwt()->>'sub'`), never Supabase Auth or Storage |
+| **Media Storage** | Backblaze B2 (`@aws-sdk/client-s3`) | S3-compatible multipart presigned uploads & signed/CDN playback (`lib/b2.ts`) |
+| **Quality & Testing** | ESLint, Prettier, Vitest, GitHub Actions | `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build` |
+
+---
+
+## 2. Folder Structure
+
+```text
+veyro_web/
+├── app/                      # Next.js App Router: pages, layouts, loading/error boundaries, API routes
+│   ├── (auth)/               # Clerk sign-in & sign-up routes
+│   ├── api/studio/upload/    # Backblaze B2 multipart upload API routes (protected by Clerk)
+│   ├── onboarding/           # First-login profile & channel creation
+│   ├── profile/              # Account hub page
+│   ├── studio/               # Creator Studio workspace & upload page
+│   ├── error.tsx             # Root error boundary
+│   ├── loading.tsx           # Root loading skeleton
+│   ├── not-found.tsx         # Global 404 page
+│   ├── globals.css           # Tailwind v4 @theme design tokens & base styles
+│   ├── layout.tsx            # Root layout (<ClerkProvider> + Plus Jakarta Sans)
+│   └── page.tsx              # Public home feed (Server Component)
+├── components/
+│   ├── ui/                   # Reusable design-system primitives (Button, IconButton, Avatar, Modal, Skeleton, EmptyState, ErrorState)
+│   ├── layout/               # App chrome (Header, Sidebar, MobileBottomNav, Search, Menus)
+│   ├── home/                 # Home feed presentation components (VideoGrid, VideoCard, CategoryFilter, etc.)
+│   ├── studio/upload/        # Multi-step upload UI (existing, scheduled for gradual feature migration)
+│   └── watch/                # Video playback UI (VideoPlayer)
+├── features/                 # Feature modules: domain types, services, and pure utilities
+│   ├── auth/                 # Profile/onboarding types & validation patterns
+│   ├── channels/             # Channel types & public channel service
+│   ├── upload/               # Upload session/draft types
+│   └── videos/               # Video types, public feed/search services, formatting/filtering utils
+├── lib/                      # Low-level infrastructure clients (do not call directly from UI)
+│   ├── supabase/             # server.ts (Clerk token), client.ts (hook), public.ts (anon)
+│   ├── b2.ts                 # Backblaze B2 S3 client & presigned URL helpers
+│   └── upload/               # Browser multipart upload orchestrator
+├── docs/                     # Architecture, setup, and testing documentation
+├── scripts/                  # Standalone operational/diagnostic scripts
+├── supabase/migrations/      # Database SQL migrations
+├── proxy.ts                  # Next.js 16 Clerk route protection boundary
+└── .github/workflows/ci.yml  # CI pipeline (lint, typecheck, test, build)
+```
+
+---
+
+## 3. Data Flow
+
+All data fetching and mutations follow a strict unidirectional layering rule:
+
+```text
+UI (app/ pages & components/)
+        │
+        ▼
+Feature Services & Utils (features/<domain>/service.ts, utils.ts)
+        │
+        ▼
+Infrastructure Clients (lib/supabase/*, lib/b2.ts)
+```
+
+### Rules
+1. **No direct Supabase queries in `app/` or `components/`.** Pages and components call typed functions exported from `features/*/service.ts` (or Server Actions / API route handlers backed by feature services).
+2. **Use the right Supabase client:**
+   - `publicSupabase` (`lib/supabase/public.ts`) — public unauthenticated reads only (e.g., `videos`, `channels`, `public_profiles`). Compatible with Next.js `'use cache'`.
+   - `createServerSupabaseClient()` (`lib/supabase/server.ts`) — authenticated Server Components, Server Actions, and Route Handlers. Passes the Clerk session token for RLS (`auth.jwt()->>'sub'`).
+   - `useSupabaseClient()` (`lib/supabase/client.ts`) — authenticated Client Component hooks only.
+   - **Never** use the Supabase service role key in client code or standard app routes.
+3. **Protect private profile columns:** Public pages and client code must read people only from `public_profiles` or safe `channels` projections — never select `date_of_birth`, `gender`, `country`, `first_name`, or `last_name`.
+
+---
+
+## 4. Feature-Based Structure & Migration Roadmap
+
+New domain logic belongs in `features/<feature>/`:
+* `types.ts` — Domain interfaces, enums, and constants (zero `any`).
+* `service.ts` — Server/client data-access functions wrapping `lib/supabase/*` or API routes, using `'use cache'` + `cacheLife` where appropriate.
+* `utils.ts` — Pure, framework-agnostic helper functions (fully unit-tested with Vitest).
+* `index.ts` — Client-safe public barrel API for types and pure utils. Server services (`service.ts`) are imported directly (`@/features/<domain>/service`) so Client Components never accidentally bundle server-only caching/DB imports.
+
+### Planned Future Migrations (Not Moved Yet)
+To avoid disrupting the working upload and onboarding flows during the foundation phase, existing files remain in place and are scheduled for phased migration later:
+1. **`features/upload/`**: Gradually relocate `lib/upload/multipart-upload.ts` and `components/studio/upload/types.ts` / `file-validation.ts` into `features/upload/` once upload UI tests are in place.
+2. **`features/auth/`**: Gradually wrap `app/onboarding/actions.ts` profile/channel queries behind `features/auth/service.ts` functions.
+3. **`features/channels/`**: Add `getChannelVideos`, subscription mutations, and `/channel/[handle]` route queries.
+4. **`features/videos/`**: Expand `getPublicVideos` and add `getVideoById` when `/watch/[videoId]` is introduced.
+
+---
+
+## 5. Design System, Accessibility & Performance Rules
+
+* **Design Tokens:** Brand colors (`--color-veyro-coral: #FF4757`, `--color-veyro-gold: #FFA502`, `--color-veyro-bg: #080F19`, `--color-veyro-surface: #1E293B`, `--color-veyro-muted: #94A3B8`), `Plus Jakarta Sans`, radii, and layout spacing live in `app/globals.css` under `@theme inline`. Use token classes (`bg-veyro-bg`, `text-veyro-coral`, etc.) instead of hardcoded hex colors.
+* **UI Primitives:** Always compose from `components/ui/` (`Button`, `IconButton`, `Avatar`, `Modal`, `Skeleton`, `EmptyState`, `ErrorState`).
+* **Images:** Use `next/image` with meaningful `alt` text and `sizes` attributes rather than raw `<img>` elements.
+* **Accessibility:** Every icon-only button must use `IconButton` (enforcing `aria-label`) and include visible keyboard focus rings (`focus-visible:ring-2`).
+* **Logging:** `console.log` is disallowed in production code (enforced by ESLint). Use `console.error` / `console.warn` only for genuine runtime diagnostics.
+* **Caching:** Public read services in `features/` use `'use cache'` with `cacheLife(...)`; uncached runtime reads (auth, `cookies()`, `headers()`) must sit inside `<Suspense>` boundaries.

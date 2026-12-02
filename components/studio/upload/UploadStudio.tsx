@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, Loader2, UploadCloud } from "lucide-react";
 
@@ -28,7 +29,7 @@ export default function UploadStudio() {
   const [file, setFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState("");
 
-  const [thumbnailFile, setThumbnailFile] = useState<File | null>(null);
+  const [, setThumbnailFile] = useState<File | null>(null);
   const [thumbnailPreview, setThumbnailPreview] = useState("");
 
   const [step, setStep] = useState<UploadStep>("details");
@@ -484,9 +485,12 @@ export default function UploadStudio() {
                   CUSTOM THUMBNAIL
                 </p>
 
-                <img
+                <Image
                   src={thumbnailPreview}
                   alt="Selected video thumbnail"
+                  width={640}
+                  height={360}
+                  unoptimized
                   className="aspect-video w-full rounded-xl border border-white/10 object-cover"
                 />
               </div>

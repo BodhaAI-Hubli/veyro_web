@@ -1,13 +1,16 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
 import { Search, X } from "lucide-react";
+import { IconButton } from "@/components/ui";
 
 type Props = {
   onClose: () => void;
 };
 
 export default function MobileSearchBar({ onClose }: Props) {
+  const router = useRouter();
   const [query, setQuery] = useState("");
 
   function handleSearch(event: FormEvent<HTMLFormElement>) {
@@ -16,16 +19,17 @@ export default function MobileSearchBar({ onClose }: Props) {
 
     if (!value) return;
 
-    window.location.href = `/?search=${encodeURIComponent(value)}`;
+    router.push(`/?search=${encodeURIComponent(value)}`);
   }
 
   return (
     <form
       onSubmit={handleSearch}
+      role="search"
       className="flex items-center gap-2 border-t border-slate-800 px-3 py-3 md:hidden"
     >
-      <div className="flex min-w-0 flex-1 items-center rounded-full border border-slate-700 bg-[#1E293B] px-4 focus-within:border-[#FF4757]">
-        <Search size={18} className="shrink-0 text-slate-400" />
+      <div className="flex min-w-0 flex-1 items-center rounded-pill border border-slate-700 bg-veyro-surface px-4 focus-within:border-veyro-coral">
+        <Search size={18} className="shrink-0 text-slate-400" aria-hidden="true" />
 
         <input
           autoFocus
@@ -38,22 +42,21 @@ export default function MobileSearchBar({ onClose }: Props) {
         />
       </div>
 
-      <button
+      <IconButton
         type="submit"
         aria-label="Submit search"
-        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#FF4757] text-white hover:bg-[#e63d4c]"
+        variant="accent"
       >
         <Search size={18} />
-      </button>
+      </IconButton>
 
-      <button
-        type="button"
+      <IconButton
         onClick={onClose}
         aria-label="Close search"
-        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-slate-300 hover:bg-slate-800"
+        variant="ghost"
       >
         <X size={20} />
-      </button>
+      </IconButton>
     </form>
   );
 }

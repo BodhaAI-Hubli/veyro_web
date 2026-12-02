@@ -42,3 +42,9 @@ next-env.d.ts
 
 # local test media
 test-media/
+
+# scratch directory
+scratch/
+
+# root diagnostic test scripts
+test-*.ts

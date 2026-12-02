@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef } from "react";
+import Image from "next/image";
 
 interface VideoThumbnailInputProps {
   previewUrl: string;
@@ -48,10 +49,12 @@ export default function VideoThumbnailInput({
       {previewUrl ? (
         <div className="space-y-3">
           <div className="relative aspect-video overflow-hidden rounded-xl border border-white/10">
-            <img
+            <Image
               src={previewUrl}
               alt="Video thumbnail preview"
-              className="h-full w-full object-cover"
+              fill
+              unoptimized
+              className="object-cover"
             />
           </div>
 

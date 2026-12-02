@@ -13,9 +13,9 @@ export default function CreateMenu() {
         type="button"
         onClick={() => setOpen((value) => !value)}
         aria-expanded={open}
-        className="flex items-center gap-2 rounded-full border border-slate-700 bg-[#1E293B] px-4 py-2 text-sm font-semibold text-white hover:border-[#FF4757]"
+        className="flex items-center gap-2 rounded-pill border border-slate-700 bg-veyro-surface px-4 py-2 text-sm font-semibold text-white transition hover:border-veyro-coral focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral"
       >
-        <Plus size={18} className="text-[#FFA502]" />
+        <Plus size={18} className="text-veyro-gold" />
         Create
         <ChevronDown size={15} />
       </button>
@@ -23,25 +23,26 @@ export default function CreateMenu() {
       {open && (
         <>
           <button
+            type="button"
             aria-label="Close create menu"
             className="fixed inset-0 z-40 cursor-default"
             onClick={() => setOpen(false)}
           />
-          <div className="absolute right-0 top-12 z-50 w-52 rounded-xl border border-slate-700 bg-[#1E293B] p-2 shadow-2xl">
+          <div className="absolute right-0 top-12 z-50 w-52 rounded-control border border-slate-700 bg-veyro-surface p-2 shadow-2xl">
             <Link
               href="/studio/upload"
               onClick={() => setOpen(false)}
-              className="flex items-center gap-3 rounded-lg px-3 py-3 text-sm text-white hover:bg-slate-700"
+              className="flex items-center gap-3 rounded-lg px-3 py-3 text-sm text-white hover:bg-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral"
             >
-              <Upload size={18} className="text-[#FFA502]" />
+              <Upload size={18} className="text-veyro-gold" />
               Upload video
             </Link>
             <Link
               href="/studio/shorts/create"
               onClick={() => setOpen(false)}
-              className="flex items-center gap-3 rounded-lg px-3 py-3 text-sm text-white hover:bg-slate-700"
+              className="flex items-center gap-3 rounded-lg px-3 py-3 text-sm text-white hover:bg-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral"
             >
-              <Clapperboard size={18} className="text-[#FF4757]" />
+              <Clapperboard size={18} className="text-veyro-coral" />
               Create Short
             </Link>
           </div>
