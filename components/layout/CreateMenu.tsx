@@ -28,7 +28,7 @@ export default function CreateMenu() {
             className="fixed inset-0 z-40 cursor-default"
             onClick={() => setOpen(false)}
           />
-          <div className="absolute right-0 top-12 z-50 w-52 rounded-control border border-slate-700 bg-veyro-surface p-2 shadow-2xl">
+          <div className="absolute right-0 top-12 z-50 w-56 rounded-control border border-slate-700 bg-veyro-surface p-2 shadow-2xl">
             <Link
               href="/studio/upload"
               onClick={() => setOpen(false)}
@@ -37,14 +37,16 @@ export default function CreateMenu() {
               <Upload size={18} className="text-veyro-gold" />
               Upload video
             </Link>
-            <Link
-              href="/studio/shorts/create"
-              onClick={() => setOpen(false)}
-              className="flex items-center gap-3 rounded-lg px-3 py-3 text-sm text-white hover:bg-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral"
+            <div
+              aria-disabled="true"
+              className="flex items-center gap-3 rounded-lg px-3 py-3 text-sm text-slate-500"
             >
-              <Clapperboard size={18} className="text-veyro-coral" />
-              Create Short
-            </Link>
+              <Clapperboard size={18} />
+              <span className="flex-1">Create Short</span>
+              <span className="rounded-pill border border-white/10 px-2 py-0.5 text-[10px] text-veyro-muted">
+                Soon
+              </span>
+            </div>
           </div>
         </>
       )}

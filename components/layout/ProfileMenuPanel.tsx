@@ -5,13 +5,7 @@ import {
   UserRound,
   ChevronRight,
   Clapperboard,
-  ChartNoAxesColumnIncreasing,
-  Wallet,
   Settings,
-  CircleHelp,
-  MessageSquare,
-  ListVideo,
-  ShieldCheck,
   LogOut,
   Plus,
   X,
@@ -28,25 +22,15 @@ type MenuLink = {
 
 const creatorLinks: MenuLink[] = [
   {
-    label: "Creator Studio",
-    href: "/studio",
+    label: "Upload video",
+    href: "/studio/upload",
     icon: Clapperboard,
-    description: "Manage your channel",
+    description: "Publish an MP4 to your channel",
   },
-  { label: "Your videos", href: "/studio/videos", icon: ListVideo },
-  {
-    label: "Analytics",
-    href: "/studio/analytics",
-    icon: ChartNoAxesColumnIncreasing,
-  },
-  { label: "Earnings", href: "/studio/earnings", icon: Wallet },
 ];
 
 const accountLinks: MenuLink[] = [
-  { label: "Settings", href: "/settings", icon: Settings },
-  { label: "Privacy", href: "/settings/privacy", icon: ShieldCheck },
-  { label: "Help & support", href: "/help", icon: CircleHelp },
-  { label: "Send feedback", href: "/feedback", icon: MessageSquare },
+  { label: "Account & profile", href: "/profile", icon: Settings },
 ];
 
 function MenuItem({
@@ -193,12 +177,12 @@ export default function ProfileMenuPanel({
           </div>
 
           <Link
-            href="/channel"
+            href="/profile"
             role="menuitem"
             onClick={onClose}
             className="mt-4 flex items-center justify-between rounded-control border border-veyro-coral/25 bg-veyro-coral/[0.07] px-3 py-2.5 text-sm font-semibold text-veyro-coral transition hover:border-veyro-coral/50 hover:bg-veyro-coral/[0.13] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral"
           >
-            View your channel
+            Manage your account
             <ChevronRight size={16} />
           </Link>
         </div>

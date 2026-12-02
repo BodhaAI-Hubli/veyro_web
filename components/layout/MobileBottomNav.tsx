@@ -11,16 +11,13 @@ import {
   CircleUserRound,
   X,
   Upload,
-  Video,
   ChevronRight,
 } from "lucide-react";
 import { Avatar, IconButton } from "@/components/ui";
 
 const navItems = [
   { label: "Home", href: "/", icon: Home },
-  { label: "Shorts", href: "/shorts", icon: Clapperboard },
   { label: "Create", href: "#create", icon: Plus },
-  { label: "Subscriptions", href: "/subscriptions", icon: Video },
   { label: "You", href: "/profile", icon: CircleUserRound },
 ];
 
@@ -80,26 +77,23 @@ export default function MobileBottomNav() {
               <ChevronRight size={18} className="text-slate-500" />
             </Link>
 
-            <Link
-              href="/studio/shorts/create"
-              onClick={() => setCreateOpen(false)}
-              className="flex items-center gap-3 rounded-control p-3 transition hover:bg-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral"
+            <div
+              aria-disabled="true"
+              className="flex items-center gap-3 rounded-control p-3 opacity-60"
             >
-              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-control bg-gradient-to-br from-veyro-coral to-veyro-gold text-white">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-control bg-slate-800 text-slate-400">
                 <Clapperboard size={22} />
               </span>
 
               <span className="min-w-0 flex-1">
-                <span className="block font-medium text-white">
+                <span className="block font-medium text-slate-300">
                   Create Short
                 </span>
-                <span className="mt-1 block text-xs text-slate-400">
-                  Share a vertical short video
+                <span className="mt-1 block text-xs text-slate-500">
+                  Coming soon
                 </span>
               </span>
-
-              <ChevronRight size={18} className="text-slate-500" />
-            </Link>
+            </div>
           </div>
         </div>
       )}
@@ -109,7 +103,7 @@ export default function MobileBottomNav() {
         aria-label="Mobile navigation"
         className="fixed inset-x-0 bottom-0 z-50 border-t border-slate-800 bg-veyro-bg/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:hidden"
       >
-        <div className="mx-auto grid h-16 max-w-lg grid-cols-5">
+        <div className="mx-auto grid h-16 max-w-lg grid-cols-3">
           {navItems.map((item) => {
             const Icon = item.icon;
 

@@ -5,21 +5,10 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   Home,
-  Clapperboard,
-  Compass,
-  History,
   ListVideo,
-  Clock,
-  ThumbsUp,
   Video,
   Upload,
-  ChevronDown,
-  ChevronRight,
-  Flame,
-  Sprout,
-  Cpu,
-  Rocket,
-  Languages,
+  CircleUserRound,
   X,
   PanelLeftClose,
   PanelLeftOpen,
@@ -29,31 +18,24 @@ import { isSidebarLinkActive } from "./nav-utils";
 
 type NavItem = {
   label: string;
-  href: string;
+  href?: string;
+  comingSoon?: boolean;
   icon: typeof Home;
 };
 
 const mainItems: NavItem[] = [
   { label: "Home", href: "/", icon: Home },
-  { label: "Shorts", href: "/shorts", icon: Clapperboard },
-  { label: "Subscriptions", href: "/subscriptions", icon: ListVideo },
-  { label: "Explore", href: "/explore", icon: Compass },
+  { label: "Subscriptions", comingSoon: true, icon: ListVideo },
 ];
 
-const libraryItems: NavItem[] = [
-  { label: "History", href: "/history", icon: History },
-  { label: "Playlists", href: "/playlists", icon: ListVideo },
-  { label: "Your videos", href: "/studio/videos", icon: Video },
-  { label: "Watch later", href: "/watch-later", icon: Clock },
-  { label: "Liked videos", href: "/liked", icon: ThumbsUp },
+const accountItems: NavItem[] = [
+  { label: "Your account", href: "/profile", icon: CircleUserRound },
+  { label: "Your videos", comingSoon: true, icon: Video },
 ];
 
-const regionalItems: NavItem[] = [
-  { label: "Kannada Hub", href: "/explore?language=kn", icon: Languages },
-  { label: "Hindi", href: "/explore?language=hi", icon: Flame },
-  { label: "AgriTech", href: "/explore?category=agritech", icon: Sprout },
-  { label: "Hardware & IoT", href: "/explore?category=iot", icon: Cpu },
-  { label: "D2C Startups", href: "/explore?category=d2c", icon: Rocket },
+const creatorItems: NavItem[] = [
+  { label: "Upload video", href: "/studio/upload", icon: Upload },
+  { label: "Creator Studio", comingSoon: true, icon: Video },
 ];
 
 function SectionHeading({
@@ -85,6 +67,26 @@ function NavigationLink({
 }) {
   const Icon = item.icon;
 
+  if (item.comingSoon || !item.href) {
+    return (
+      <div
+        aria-disabled="true"
+        title={collapsed ? `${item.label} (Coming soon)` : undefined}
+        className="flex min-h-11 cursor-default items-center gap-3 rounded-control px-3 py-2 text-sm text-slate-500"
+      >
+        <Icon size={20} strokeWidth={1.8} className="shrink-0" />
+        {!collapsed && (
+          <>
+            <span className="flex-1 truncate">{item.label}</span>
+            <span className="shrink-0 rounded-pill border border-white/10 px-2 py-0.5 text-[10px] font-medium text-veyro-muted">
+              Soon
+            </span>
+          </>
+        )}
+      </div>
+    );
+  }
+
   return (
     <Link
       href={item.href}
@@ -113,7 +115,6 @@ export default function Sidebar() {
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [regionalOpen, setRegionalOpen] = useState(true);
 
   useEffect(() => {
     function handleDesktopToggle() {
@@ -182,7 +183,7 @@ export default function Sidebar() {
               key={item.label}
               item={item}
               collapsed={isCollapsed}
-              active={isSidebarLinkActive(pathname, item.href)}
+              active={item.href ? isSidebarLinkActive(pathname, item.href) : false}
               onNavigate={onNavigate}
             />
           ))}
@@ -193,12 +194,12 @@ export default function Sidebar() {
         <SectionHeading collapsed={isCollapsed}>You</SectionHeading>
 
         <div className="space-y-1">
-          {libraryItems.map((item) => (
+          {accountItems.map((item) => (
             <NavigationLink
               key={item.label}
               item={item}
               collapsed={isCollapsed}
-              active={isSidebarLinkActive(pathname, item.href)}
+              active={item.href ? isSidebarLinkActive(pathname, item.href) : false}
               onNavigate={onNavigate}
             />
           ))}
@@ -209,58 +210,16 @@ export default function Sidebar() {
         <SectionHeading collapsed={isCollapsed}>Creator tools</SectionHeading>
 
         <div className="space-y-1">
-          <NavigationLink
-            item={{ label: "Creator Studio", href: "/studio", icon: Video }}
-            collapsed={isCollapsed}
-            active={isSidebarLinkActive(pathname, "/studio")}
-            onNavigate={onNavigate}
-          />
-          <NavigationLink
-            item={{
-              label: "Upload video",
-              href: "/studio/upload",
-              icon: Upload,
-            }}
-            collapsed={isCollapsed}
-            active={isSidebarLinkActive(pathname, "/studio/upload")}
-            onNavigate={onNavigate}
-          />
+          {creatorItems.map((item) => (
+            <NavigationLink
+              key={item.label}
+              item={item}
+              collapsed={isCollapsed}
+              active={item.href ? isSidebarLinkActive(pathname, item.href) : false}
+              onNavigate={onNavigate}
+            />
+          ))}
         </div>
-
-        <div className="my-4 border-t border-slate-800" />
-
-        <div className="flex items-center justify-between px-3">
-          <SectionHeading collapsed={isCollapsed}>Discover</SectionHeading>
-
-          {!isCollapsed && (
-            <button
-              type="button"
-              aria-label="Toggle regional categories"
-              onClick={() => setRegionalOpen((value) => !value)}
-              className="rounded-lg p-1 text-slate-400 hover:bg-slate-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral"
-            >
-              {regionalOpen ? (
-                <ChevronDown size={16} />
-              ) : (
-                <ChevronRight size={16} />
-              )}
-            </button>
-          )}
-        </div>
-
-        {(isCollapsed || regionalOpen) && (
-          <div className="space-y-1">
-            {regionalItems.map((item) => (
-              <NavigationLink
-                key={item.label}
-                item={item}
-                collapsed={isCollapsed}
-                active={isSidebarLinkActive(pathname, item.href)}
-                onNavigate={onNavigate}
-              />
-            ))}
-          </div>
-        )}
 
         {!isCollapsed && (
           <div className="mx-2 mb-4 mt-6 rounded-control border border-slate-800 bg-gradient-to-br from-veyro-surface to-veyro-bg p-3">
