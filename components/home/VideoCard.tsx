@@ -16,7 +16,7 @@ export default function VideoCard({ video }: { video: FeedVideo }) {
   const channel = getVideoChannel(video);
   const channelHref = channel?.handle
     ? `/channel/${encodeURIComponent(channel.handle)}`
-    : "#";
+    : null;
   const channelName = channel?.channel_name ?? "VEYRO Creator";
   const publishedAgo = timeAgo(video.created_at);
 
@@ -63,11 +63,21 @@ export default function VideoCard({ video }: { video: FeedVideo }) {
       </Link>
 
       <div className="mt-3 flex gap-3">
-        <Link
-          href={channelHref}
-          aria-label={`Visit ${channelName} channel`}
-          className="shrink-0 rounded-pill focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral"
-        >
+        {channelHref ? (
+          <Link
+            href={channelHref}
+            aria-label={`Visit ${channelName} channel`}
+            className="shrink-0 rounded-pill focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral"
+          >
+            <Avatar
+              src={channel?.avatar_url}
+              alt={`${channelName} avatar`}
+              name={channelName}
+              size="md"
+              ring={!channel?.avatar_url}
+            />
+          </Link>
+        ) : (
           <Avatar
             src={channel?.avatar_url}
             alt={`${channelName} avatar`}
@@ -75,7 +85,7 @@ export default function VideoCard({ video }: { video: FeedVideo }) {
             size="md"
             ring={!channel?.avatar_url}
           />
-        </Link>
+        )}
 
         <div className="min-w-0 flex-1">
           <Link
@@ -87,12 +97,18 @@ export default function VideoCard({ video }: { video: FeedVideo }) {
             </h3>
           </Link>
 
-          <Link
-            href={channelHref}
-            className="mt-1 block truncate text-xs text-veyro-muted hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral"
-          >
-            {channelName}
-          </Link>
+          {channelHref ? (
+            <Link
+              href={channelHref}
+              className="mt-1 block truncate text-xs text-veyro-muted hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral"
+            >
+              {channelName}
+            </Link>
+          ) : (
+            <p className="mt-1 truncate text-xs text-veyro-muted">
+              {channelName}
+            </p>
+          )}
 
           <p className="mt-1 text-xs text-veyro-muted">
             {formatViews(video.view_count)}

@@ -1,6 +1,7 @@
 export type {
   FeedChannel,
   FeedVideo,
+  GetVideoByIdResult,
   PublicVideoRow,
   SearchVideosOptions,
   VideoAudience,
@@ -9,11 +10,17 @@ export type {
   VideoSortOption,
   VideoStatus,
   VideoVisibility,
+  WatchVideoData,
+  WatchVideoMetadata,
+  WatchVideoRow,
 } from "./types";
 export {
+  canWatchVideo,
   filterAndSortVideos,
+  formatUploadDate,
   formatViews,
   getVideoChannel,
+  isUuid,
   matchesCategory,
   normalizeSearchQuery,
   timeAgo,

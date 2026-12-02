@@ -66,6 +66,32 @@ export interface VideoQueryResult {
   loadError: boolean;
 }
 
+export interface WatchVideoRow extends PublicVideoRow {
+  profile_id: string;
+  channel_id: string;
+  storage_key: string;
+}
+
+export interface WatchVideoData extends FeedVideo {
+  profile_id: string;
+  channel_id: string;
+  storage_key: string;
+  playback_url: string | null;
+}
+
+export type GetVideoByIdResult =
+  | { status: "ready"; video: WatchVideoData; relatedVideos: FeedVideo[] }
+  | { status: "playback_error"; video: WatchVideoData; relatedVideos: FeedVideo[] }
+  | { status: "not_found" };
+
+export interface WatchVideoMetadata {
+  id: string;
+  title: string;
+  description: string | null;
+  thumbnail_url: string | null;
+  visibility: VideoVisibility | string;
+}
+
 export interface SearchVideosOptions {
   limit?: number;
 }

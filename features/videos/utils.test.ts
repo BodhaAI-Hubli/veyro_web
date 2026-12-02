@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  canWatchVideo,
   filterAndSortVideos,
+  formatUploadDate,
   formatViews,
   getVideoChannel,
+  isUuid,
   matchesCategory,
   normalizeSearchQuery,
   timeAgo,
@@ -125,5 +128,60 @@ describe("features/videos/utils", () => {
     expect(normalized.view_count).toBe(99);
     expect(normalized.created_at).toBe("2026-12-01T10:00:00.000Z");
     expect(getVideoChannel(normalized)?.channel_name).toBe("Agri Hub");
+  });
+
+  it("validates UUID strings and formats upload dates", () => {
+    expect(isUuid("1b76f810-c13f-498a-8d7e-abbc5a84c6da")).toBe(true);
+    expect(isUuid("not-a-uuid")).toBe(false);
+    expect(formatUploadDate("")).toBe("");
+    expect(formatUploadDate("invalid")).toBe("");
+    expect(formatUploadDate("2026-11-21T10:00:00.000Z")).toContain("2026");
+  });
+
+  it("enforces readiness and visibility rules in canWatchVideo", () => {
+    expect(
+      canWatchVideo(
+        { status: "draft", visibility: "public", profile_id: "p1" },
+        "p1",
+      ),
+    ).toBe(false);
+    expect(
+      canWatchVideo(
+        { status: "failed", visibility: "public", profile_id: "p1" },
+        "p1",
+      ),
+    ).toBe(false);
+
+    expect(
+      canWatchVideo(
+        { status: "ready", visibility: "public", profile_id: "p1" },
+        null,
+      ),
+    ).toBe(true);
+    expect(
+      canWatchVideo(
+        { status: "ready", visibility: "unlisted", profile_id: "p1" },
+        null,
+      ),
+    ).toBe(true);
+
+    expect(
+      canWatchVideo(
+        { status: "ready", visibility: "private", profile_id: "p1" },
+        null,
+      ),
+    ).toBe(false);
+    expect(
+      canWatchVideo(
+        { status: "ready", visibility: "private", profile_id: "p1" },
+        "p2",
+      ),
+    ).toBe(false);
+    expect(
+      canWatchVideo(
+        { status: "ready", visibility: "private", profile_id: "p1" },
+        "p1",
+      ),
+    ).toBe(true);
   });
 });

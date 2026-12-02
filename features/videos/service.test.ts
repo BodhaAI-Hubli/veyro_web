@@ -1,36 +1,69 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const {
+  mockAuth,
   mockLimit,
   mockOrder,
   mockIlike,
   mockEq,
+  mockSecondEq,
+  mockIn,
+  mockMaybeSingle,
   mockSelect,
   mockFrom,
+  mockServerMaybeSingle,
+  mockServerEq,
+  mockServerSelect,
+  mockServerFrom,
   mockCreateThumbnailPlaybackUrl,
+  mockCreateVideoPlaybackUrl,
 } = vi.hoisted(() => {
+  const auth = vi.fn();
+
   const limit = vi.fn();
   const order = vi.fn(() => ({ limit }));
   const ilike = vi.fn(() => ({ order }));
-  const secondEq = vi.fn(() => ({ ilike, order }));
-  const eq = vi.fn(() => ({ eq: secondEq }));
+  const maybeSingle = vi.fn();
+  const inFn = vi.fn(() => ({ maybeSingle }));
+  const secondEq = vi.fn(() => ({ ilike, order, in: inFn, maybeSingle }));
+  const eq = vi.fn(() => ({ eq: secondEq, maybeSingle }));
   const select = vi.fn(() => ({ eq }));
   const from = vi.fn(() => ({ select }));
+
+  const serverMaybeSingle = vi.fn();
+  const serverEq = vi.fn(() => ({ maybeSingle: serverMaybeSingle }));
+  const serverSelect = vi.fn(() => ({ eq: serverEq }));
+  const serverFrom = vi.fn(() => ({ select: serverSelect }));
+
   const createThumbnailPlaybackUrl = vi.fn();
+  const createVideoPlaybackUrl = vi.fn();
+
   return {
+    mockAuth: auth,
     mockLimit: limit,
     mockOrder: order,
     mockIlike: ilike,
+    mockMaybeSingle: maybeSingle,
+    mockIn: inFn,
     mockEq: eq,
+    mockSecondEq: secondEq,
     mockSelect: select,
     mockFrom: from,
-    mockSecondEq: secondEq,
+    mockServerMaybeSingle: serverMaybeSingle,
+    mockServerEq: serverEq,
+    mockServerSelect: serverSelect,
+    mockServerFrom: serverFrom,
     mockCreateThumbnailPlaybackUrl: createThumbnailPlaybackUrl,
+    mockCreateVideoPlaybackUrl: createVideoPlaybackUrl,
   };
 });
 
 vi.mock("next/cache", () => ({
   cacheLife: vi.fn(),
+}));
+
+vi.mock("@clerk/nextjs/server", () => ({
+  auth: mockAuth,
 }));
 
 vi.mock("@/lib/supabase/public", () => ({
@@ -39,19 +72,32 @@ vi.mock("@/lib/supabase/public", () => ({
   },
 }));
 
+vi.mock("@/lib/supabase/server", () => ({
+  createServerSupabaseClient: vi.fn(async () => ({
+    from: mockServerFrom,
+  })),
+}));
+
 vi.mock("@/lib/b2", () => ({
   createThumbnailPlaybackUrl: mockCreateThumbnailPlaybackUrl,
+  createVideoPlaybackUrl: mockCreateVideoPlaybackUrl,
 }));
 
 import {
   PUBLIC_VIDEO_FEED_SELECT,
   getPublicVideos,
+  getPublicWatchMetadata,
+  getVideoById,
   searchVideos,
 } from "./service";
+
+const VALID_VIDEO_ID = "11111111-1111-4111-8111-111111111111";
 
 describe("features/videos/service", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockAuth.mockResolvedValue({ userId: null });
+    vi.unstubAllEnvs();
   });
 
   it("fetches and normalizes ready public videos with metadata and channel info", async () => {
@@ -84,6 +130,7 @@ describe("features/videos/service", () => {
     expect(mockFrom).toHaveBeenCalledWith("videos");
     expect(mockSelect).toHaveBeenCalledWith(PUBLIC_VIDEO_FEED_SELECT);
     expect(mockEq).toHaveBeenCalledWith("status", "ready");
+    expect(mockSecondEq).toHaveBeenCalledWith("visibility", "public");
     expect(mockOrder).toHaveBeenCalledWith("created_at", { ascending: false });
     expect(mockLimit).toHaveBeenCalledWith(10);
     expect(result.loadError).toBe(false);
@@ -174,7 +221,6 @@ describe("features/videos/service", () => {
     expect(result.videos[0]?.thumbnail_url).toBe(
       "https://cdn.veyro.in/thumbnails/p1/vid-3/t1.jpg",
     );
-    vi.unstubAllEnvs();
   });
 
   it("falls back to signed B2 thumbnail URL when no CDN base URL is set", async () => {
@@ -212,6 +258,192 @@ describe("features/videos/service", () => {
     expect(result.videos[0]?.thumbnail_url).toBe(
       "https://s3.us-west-004.backblazeb2.com/signed-thumb",
     );
-    vi.unstubAllEnvs();
+  });
+
+  it("rejects invalid UUIDs in getVideoById and getPublicWatchMetadata", async () => {
+    expect(await getVideoById("bad-id")).toEqual({ status: "not_found" });
+    expect(await getPublicWatchMetadata("bad-id")).toBeNull();
+    expect(mockFrom).not.toHaveBeenCalled();
+  });
+
+  it("loads ready unlisted video with signed playback URL and excludes current video from related list", async () => {
+    vi.stubEnv("B2_ENDPOINT", "https://s3.us-west-004.backblazeb2.com");
+    vi.stubEnv("B2_REGION", "us-west-004");
+    vi.stubEnv("B2_BUCKET_NAME", "veyro-bucket");
+    vi.stubEnv("B2_KEY_ID", "kid");
+    vi.stubEnv("B2_APPLICATION_KEY", "appkey");
+    mockCreateVideoPlaybackUrl.mockResolvedValueOnce(
+      "https://b2.example.com/signed-video.mp4",
+    );
+
+    mockMaybeSingle.mockResolvedValueOnce({
+      data: {
+        id: VALID_VIDEO_ID,
+        profile_id: "prof-1",
+        channel_id: "ch-1",
+        title: "Unlisted Demo",
+        description: "Direct link only",
+        category: "Technology",
+        language: "English",
+        tags: ["demo"],
+        status: "ready",
+        visibility: "unlisted",
+        storage_key: "videos/prof-1/file-1",
+        thumbnail_url: "https://cdn.example.com/poster.jpg",
+        created_at: "2026-11-25T10:00:00.000Z",
+        view_count: 12,
+        channels: {
+          channel_name: "Demo Channel",
+          handle: "demochannel",
+          avatar_url: null,
+        },
+      },
+      error: null,
+    });
+
+    mockLimit.mockResolvedValueOnce({
+      data: [
+        {
+          id: VALID_VIDEO_ID,
+          title: "Unlisted Demo",
+          status: "ready",
+          visibility: "public",
+        },
+        {
+          id: "22222222-2222-4222-8222-222222222222",
+          title: "Other Public Video",
+          status: "ready",
+          visibility: "public",
+        },
+      ],
+      error: null,
+    });
+
+    const result = await getVideoById(VALID_VIDEO_ID);
+
+    expect(result.status).toBe("ready");
+    if (result.status === "ready") {
+      expect(result.video.playback_url).toBe(
+        "https://b2.example.com/signed-video.mp4",
+      );
+      expect(result.relatedVideos.map((v) => v.id)).toEqual([
+        "22222222-2222-4222-8222-222222222222",
+      ]);
+    }
+  });
+
+  it("blocks private videos for anonymous or non-owner callers and allows owners", async () => {
+    const privateRow = {
+      id: VALID_VIDEO_ID,
+      profile_id: "owner-prof",
+      channel_id: "ch-1",
+      title: "Private Draft Review",
+      status: "ready",
+      visibility: "private",
+      storage_key: "videos/owner-prof/file-1",
+      thumbnail_url: null,
+      created_at: "2026-11-25T10:00:00.000Z",
+      view_count: 0,
+      channels: null,
+    };
+
+    // Anonymous caller
+    mockMaybeSingle.mockResolvedValueOnce({ data: privateRow, error: null });
+    expect(await getVideoById(VALID_VIDEO_ID)).toEqual({ status: "not_found" });
+
+    // Non-owner signed-in caller
+    mockAuth.mockResolvedValueOnce({ userId: "clerk_other" });
+    mockServerMaybeSingle
+      .mockResolvedValueOnce({ data: { id: "other-prof" }, error: null })
+      .mockResolvedValueOnce({ data: privateRow, error: null });
+    expect(await getVideoById(VALID_VIDEO_ID)).toEqual({ status: "not_found" });
+
+    // Owner signed-in caller -> allowed
+    vi.stubEnv("B2_ENDPOINT", "https://s3.us-west-004.backblazeb2.com");
+    vi.stubEnv("B2_REGION", "us-west-004");
+    vi.stubEnv("B2_BUCKET_NAME", "veyro-bucket");
+    vi.stubEnv("B2_KEY_ID", "kid");
+    vi.stubEnv("B2_APPLICATION_KEY", "appkey");
+    mockCreateVideoPlaybackUrl.mockResolvedValueOnce(
+      "https://b2.example.com/private-signed.mp4",
+    );
+    mockAuth.mockResolvedValueOnce({ userId: "clerk_owner" });
+    mockServerMaybeSingle
+      .mockResolvedValueOnce({ data: { id: "owner-prof" }, error: null })
+      .mockResolvedValueOnce({ data: privateRow, error: null });
+    mockLimit.mockResolvedValueOnce({ data: [], error: null });
+
+    const ownerResult = await getVideoById(VALID_VIDEO_ID);
+    expect(ownerResult.status).toBe("ready");
+    expect(mockServerEq).toHaveBeenCalledWith("clerk_user_id", "clerk_owner");
+    expect(mockServerSelect).toHaveBeenCalled();
+  });
+
+  it("blocks draft/non-ready videos even for their owner and returns playback_error if signing fails", async () => {
+    mockAuth.mockResolvedValueOnce({ userId: "clerk_owner" });
+    mockServerMaybeSingle
+      .mockResolvedValueOnce({ data: { id: "owner-prof" }, error: null })
+      .mockResolvedValueOnce({
+        data: {
+          id: VALID_VIDEO_ID,
+          profile_id: "owner-prof",
+          channel_id: "ch-1",
+          title: "Still Draft",
+          status: "draft",
+          visibility: "public",
+          storage_key: "videos/owner-prof/file-1",
+        },
+        error: null,
+      });
+
+    expect(await getVideoById(VALID_VIDEO_ID)).toEqual({ status: "not_found" });
+
+    // Signing failure on ready public video -> returns playback_error state
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.stubEnv("B2_ENDPOINT", "https://s3.us-west-004.backblazeb2.com");
+    vi.stubEnv("B2_REGION", "us-west-004");
+    vi.stubEnv("B2_BUCKET_NAME", "veyro-bucket");
+    vi.stubEnv("B2_KEY_ID", "kid");
+    vi.stubEnv("B2_APPLICATION_KEY", "appkey");
+    mockCreateVideoPlaybackUrl.mockRejectedValueOnce(new Error("B2 timeout"));
+
+    mockMaybeSingle.mockResolvedValueOnce({
+      data: {
+        id: VALID_VIDEO_ID,
+        profile_id: "owner-prof",
+        channel_id: "ch-1",
+        title: "Ready Video",
+        status: "ready",
+        visibility: "public",
+        storage_key: "videos/owner-prof/file-1",
+        created_at: "2026-11-25T10:00:00.000Z",
+        view_count: 5,
+        channels: null,
+      },
+      error: null,
+    });
+    mockLimit.mockResolvedValueOnce({ data: [], error: null });
+
+    const playbackErrorResult = await getVideoById(VALID_VIDEO_ID);
+    expect(playbackErrorResult.status).toBe("playback_error");
+    errorSpy.mockRestore();
+  });
+
+  it("loads public/unlisted watch metadata cleanly while filtering status=ready", async () => {
+    const metaMaybeSingle = vi.fn().mockResolvedValueOnce({
+      data: {
+        id: VALID_VIDEO_ID,
+        title: "OG Video Title",
+        description: "OG Description",
+        thumbnail_url: "https://cdn.example.com/og.jpg",
+        visibility: "public",
+      },
+      error: null,
+    });
+    mockIn.mockImplementationOnce(() => ({ maybeSingle: metaMaybeSingle }));
+
+    const meta = await getPublicWatchMetadata(VALID_VIDEO_ID);
+    expect(meta?.title).toBe("OG Video Title");
+    expect(mockIn).toHaveBeenCalledWith("visibility", ["public", "unlisted"]);
   });
 });

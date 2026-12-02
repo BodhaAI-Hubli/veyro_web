@@ -112,6 +112,57 @@ export function filterAndSortVideos(
   });
 }
 
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Check whether a string is a valid UUID v1-v5 identifier. */
+export function isUuid(value: string): boolean {
+  return UUID_PATTERN.test(value.trim());
+}
+
+/**
+ * Enforce MVP video visibility & readiness rules:
+ * - Only videos with status = 'ready' are watchable.
+ * - 'public' and 'unlisted' ready videos are watchable by anyone with the URL.
+ * - 'private' ready videos are watchable only by the owning creator profile.
+ */
+export function canWatchVideo(
+  video: { status: string; visibility: string; profile_id?: string | null },
+  viewerProfileId?: string | null,
+): boolean {
+  if (video.status !== "ready") {
+    return false;
+  }
+
+  if (video.visibility === "public" || video.visibility === "unlisted") {
+    return true;
+  }
+
+  if (video.visibility === "private") {
+    return Boolean(
+      viewerProfileId &&
+        video.profile_id &&
+        viewerProfileId === video.profile_id,
+    );
+  }
+
+  return false;
+}
+
+/** Format an ISO timestamp as a concise calendar date (e.g. 21 Nov 2026). */
+export function formatUploadDate(value: string | null | undefined): string {
+  if (!value) return "";
+
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return "";
+
+  return date.toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
+
 /** Normalize search input by collapsing repeated whitespace. */
 export function normalizeSearchQuery(rawQuery: string): string {
   return rawQuery.trim().replace(/\s+/g, " ");
