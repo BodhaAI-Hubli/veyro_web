@@ -1,7 +1,8 @@
 "use client";
 
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import Image from "next/image";
+import { validateThumbnailFile } from "@/features/upload/thumbnail-capture";
 
 interface VideoThumbnailInputProps {
   previewUrl: string;
@@ -15,24 +16,21 @@ export default function VideoThumbnailInput({
   onRemove,
 }: VideoThumbnailInputProps) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const [validationError, setValidationError] = useState("");
 
   function handleChange(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
 
     if (!file) return;
 
-    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
-      alert("Choose a JPG, PNG or WebP image.");
+    const message = validateThumbnailFile(file);
+    if (message) {
+      setValidationError(message);
       event.target.value = "";
       return;
     }
 
-    if (file.size > 5 * 1024 * 1024) {
-      alert("Thumbnail must be smaller than 5 MB.");
-      event.target.value = "";
-      return;
-    }
-
+    setValidationError("");
     onSelect(file);
     event.target.value = "";
   }
@@ -41,14 +39,15 @@ export default function VideoThumbnailInput({
     <div className="space-y-3">
       <div>
         <h3 className="text-sm font-semibold text-white">Video thumbnail</h3>
-        <p className="mt-1 text-xs text-gray-400">
-          Upload a custom thumbnail. JPG, PNG or WebP, maximum 5 MB.
+        <p className="mt-1 text-xs text-veyro-muted">
+          Auto-captured from your video, or upload a custom JPG, PNG, or WebP
+          image (max 2 MB).
         </p>
       </div>
 
       {previewUrl ? (
         <div className="space-y-3">
-          <div className="relative aspect-video overflow-hidden rounded-xl border border-white/10">
+          <div className="relative aspect-video overflow-hidden rounded-control border border-white/10">
             <Image
               src={previewUrl}
               alt="Video thumbnail preview"
@@ -62,15 +61,18 @@ export default function VideoThumbnailInput({
             <button
               type="button"
               onClick={() => inputRef.current?.click()}
-              className="rounded-lg border border-white/10 px-4 py-2 text-xs text-white hover:bg-white/5"
+              className="rounded-lg border border-white/10 px-4 py-2 text-xs text-white transition hover:bg-white/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral"
             >
               Change thumbnail
             </button>
 
             <button
               type="button"
-              onClick={onRemove}
-              className="rounded-lg border border-red-500/20 px-4 py-2 text-xs text-red-400 hover:bg-red-500/10"
+              onClick={() => {
+                setValidationError("");
+                onRemove();
+              }}
+              className="rounded-lg border border-red-500/20 px-4 py-2 text-xs text-red-400 transition hover:bg-red-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral"
             >
               Remove
             </button>
@@ -80,16 +82,24 @@ export default function VideoThumbnailInput({
         <button
           type="button"
           onClick={() => inputRef.current?.click()}
-          className="flex aspect-video w-full flex-col items-center justify-center rounded-xl border border-dashed border-white/20 bg-[#0B0F19] transition hover:border-[#FF4757]"
+          className="flex aspect-video w-full flex-col items-center justify-center rounded-control border border-dashed border-white/20 bg-veyro-bg transition hover:border-veyro-coral focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral"
         >
-          <span className="text-3xl text-gray-500">＋</span>
+          <span className="text-3xl text-slate-500" aria-hidden="true">
+            ＋
+          </span>
           <span className="mt-2 text-sm font-medium text-white">
             Upload thumbnail
           </span>
-          <span className="mt-1 text-xs text-gray-500">
-            Select an image from your device
+          <span className="mt-1 text-xs text-veyro-muted">
+            JPG, PNG, or WebP · max 2 MB
           </span>
         </button>
+      )}
+
+      {validationError && (
+        <p role="alert" className="text-xs text-red-400">
+          {validationError}
+        </p>
       )}
 
       <input

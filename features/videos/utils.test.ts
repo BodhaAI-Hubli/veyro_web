@@ -100,4 +100,30 @@ describe("features/videos/utils", () => {
     expect(normalizeSearchQuery("   kannada   tech  ")).toBe("kannada tech");
     expect(normalizeSearchQuery("   ")).toBe("");
   });
+
+  it("preserves feed metadata fields in toFeedVideo", () => {
+    const normalized = toFeedVideo({
+      id: "v2",
+      title: "Farm Tech",
+      status: "ready",
+      visibility: "public",
+      description: "Details",
+      category: "AgriTech",
+      language: "Kannada",
+      tags: ["agritech"],
+      thumbnail_url: "https://cdn.example.com/v2.jpg",
+      created_at: "2026-12-01T10:00:00.000Z",
+      view_count: 99,
+      channels: {
+        channel_name: "Agri Hub",
+        handle: "agrihub",
+        avatar_url: null,
+      },
+    });
+
+    expect(normalized.thumbnail_url).toBe("https://cdn.example.com/v2.jpg");
+    expect(normalized.view_count).toBe(99);
+    expect(normalized.created_at).toBe("2026-12-01T10:00:00.000Z");
+    expect(getVideoChannel(normalized)?.channel_name).toBe("Agri Hub");
+  });
 });

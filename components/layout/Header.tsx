@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { Menu, Search, X } from "lucide-react";
@@ -11,31 +11,101 @@ import MobileSearchBar from "./MobileSearchBar";
 import CreateMenu from "./CreateMenu";
 import NotificationsMenu from "./NotificationsMenu";
 import ProfileMenu from "./ProfileMenu";
+import {
+  DEFAULT_LANGUAGE,
+  LANGUAGE_CHANGE_EVENT,
+  SUPPORTED_LANGUAGES,
+  buildLanguageCookie,
+  parseLanguageCookie,
+} from "./language";
+
+function subscribeLanguage(onStoreChange: () => void) {
+  window.addEventListener(LANGUAGE_CHANGE_EVENT, onStoreChange);
+  return () => window.removeEventListener(LANGUAGE_CHANGE_EVENT, onStoreChange);
+}
+
+function getClientLanguage() {
+  return parseLanguageCookie(document.cookie);
+}
+
+function getServerLanguage() {
+  return DEFAULT_LANGUAGE;
+}
 
 export default function Header() {
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [desktopSidebarCollapsed, setDesktopSidebarCollapsed] = useState(false);
+  const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
 
-  function toggleSidebar() {
-    const nextOpen = !sidebarOpen;
-    setSidebarOpen(nextOpen);
+  const selectedLanguage = useSyncExternalStore(
+    subscribeLanguage,
+    getClientLanguage,
+    getServerLanguage,
+  );
 
-    window.dispatchEvent(
-      new CustomEvent("veyro:sidebar-toggle", {
-        detail: { open: nextOpen },
-      }),
-    );
+  useEffect(() => {
+    function handleDesktopState(event: Event) {
+      const detail = (event as CustomEvent<{ collapsed?: boolean }>).detail;
+      if (typeof detail?.collapsed === "boolean") {
+        setDesktopSidebarCollapsed(detail.collapsed);
+      }
+    }
+
+    function handleMobileState(event: Event) {
+      const detail = (event as CustomEvent<{ open?: boolean }>).detail;
+      if (typeof detail?.open === "boolean") {
+        setMobileDrawerOpen(detail.open);
+      }
+    }
+
+    window.addEventListener("veyro:desktop-sidebar-state", handleDesktopState);
+    window.addEventListener("veyro:mobile-drawer-state", handleMobileState);
+
+    return () => {
+      window.removeEventListener(
+        "veyro:desktop-sidebar-state",
+        handleDesktopState,
+      );
+      window.removeEventListener("veyro:mobile-drawer-state", handleMobileState);
+    };
+  }, []);
+
+  function toggleDesktopSidebar() {
+    window.dispatchEvent(new CustomEvent("veyro:desktop-sidebar-toggle"));
+  }
+
+  function toggleMobileDrawer() {
+    window.dispatchEvent(new CustomEvent("veyro:mobile-drawer-toggle"));
+  }
+
+  function handleLanguageChange(nextLanguage: string) {
+    document.cookie = buildLanguageCookie(nextLanguage);
+    window.dispatchEvent(new CustomEvent(LANGUAGE_CHANGE_EVENT));
   }
 
   return (
     <header className="sticky top-0 z-40 w-full border-b border-slate-800 bg-veyro-bg/95 text-white backdrop-blur-xl">
       <div className="grid h-header grid-cols-[minmax(0,1fr)_auto] items-center gap-2 px-3 sm:px-5 lg:grid-cols-[200px_minmax(0,1fr)_auto] lg:gap-4">
-        {/* Logo and desktop sidebar toggle */}
+        {/* Logo and navigation drawer / collapse toggles */}
         <div className="flex min-w-0 items-center gap-2 sm:gap-3">
           <IconButton
-            onClick={toggleSidebar}
-            aria-label="Toggle sidebar"
-            aria-expanded={sidebarOpen}
+            onClick={toggleMobileDrawer}
+            aria-label={
+              mobileDrawerOpen ? "Close navigation menu" : "Open navigation menu"
+            }
+            aria-expanded={mobileDrawerOpen}
+            variant="ghost"
+            className="text-white lg:hidden"
+          >
+            <Menu size={23} />
+          </IconButton>
+
+          <IconButton
+            onClick={toggleDesktopSidebar}
+            aria-label={
+              desktopSidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"
+            }
+            aria-expanded={!desktopSidebarCollapsed}
             variant="ghost"
             className="hidden text-white lg:flex"
           >
@@ -65,7 +135,7 @@ export default function Header() {
 
         {/* Actions */}
         <div className="flex min-w-0 items-center justify-end gap-1 sm:gap-2 lg:gap-3">
-          {/* Mobile search icon */}
+          {/* Mobile & tablet search icon */}
           <IconButton
             onClick={() => setMobileSearchOpen((value) => !value)}
             aria-label={mobileSearchOpen ? "Close search" : "Open search"}
@@ -76,44 +146,47 @@ export default function Header() {
             {mobileSearchOpen ? <X size={21} /> : <Search size={21} />}
           </IconButton>
 
-          {/* Desktop-only language selector */}
+          {/* Desktop language selector */}
           <div className="hidden h-10 shrink-0 items-center gap-1 rounded-pill border border-slate-700 bg-veyro-surface px-2 lg:flex">
             <span className="text-sm text-veyro-gold" aria-hidden="true">
               文
             </span>
             <select
               aria-label="Select language"
-              defaultValue="kn"
-              className="w-[76px] cursor-pointer bg-transparent py-2 text-sm text-white outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral"
+              value={selectedLanguage}
+              onChange={(event) => handleLanguageChange(event.target.value)}
+              className="w-[82px] cursor-pointer bg-transparent py-2 text-sm text-white outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral"
             >
-              <option value="kn">ಕನ್ನಡ</option>
-              <option value="hi">हिन्दी</option>
-              <option value="en">English</option>
-              <option value="ta">தமிழ்</option>
-              <option value="te">తెలుగు</option>
-              <option value="ml">മലയാളം</option>
-              <option value="mr">मराठी</option>
+              {SUPPORTED_LANGUAGES.map((language) => (
+                <option
+                  key={language.code}
+                  value={language.code}
+                  className="bg-veyro-surface text-white"
+                >
+                  {language.nativeLabel}
+                </option>
+              ))}
             </select>
           </div>
 
-          {/* Desktop-only create menu */}
-          <div className="hidden shrink-0 lg:block">
+          {/* Tablet and desktop create menu */}
+          <div className="hidden shrink-0 md:block">
             <CreateMenu />
           </div>
 
-          {/* Notifications: mobile and desktop */}
+          {/* Notifications: mobile, tablet, and desktop */}
           <div className="shrink-0">
             <NotificationsMenu />
           </div>
 
-          {/* Desktop-only profile */}
-          <div className="hidden shrink-0 lg:block">
+          {/* Tablet and desktop profile */}
+          <div className="hidden shrink-0 md:block">
             <ProfileMenu />
           </div>
         </div>
       </div>
 
-      {/* Mobile search row */}
+      {/* Mobile and tablet search row */}
       {mobileSearchOpen && (
         <div className="border-t border-slate-800 px-3 py-3 lg:hidden">
           <MobileSearchBar onClose={() => setMobileSearchOpen(false)} />

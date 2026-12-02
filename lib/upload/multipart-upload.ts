@@ -14,6 +14,7 @@ export interface MultipartUploadResult {
   videoId: string;
   status: "ready";
   visibility: string;
+  thumbnailWarning?: string;
 }
 
 interface UploadMetadata {
@@ -60,11 +61,21 @@ interface CompleteResponse {
   success: boolean;
   error?: string;
   message?: string;
+  thumbnailAttached?: boolean;
+  thumbnailWarning?: string;
   video?: {
     id: string;
     status: "ready" | "uploaded";
     visibility: string;
   };
+}
+
+interface ThumbnailSignResponse {
+  success: boolean;
+  uploadUrl?: string;
+  thumbnailStorageKey?: string;
+  contentType?: string;
+  error?: string;
 }
 
 async function apiRequest<T>(
@@ -174,10 +185,61 @@ async function uploadPartWithBackoff(
   }
 }
 
+async function uploadOptionalThumbnail(
+  videoId: string,
+  thumbnailFile: File | null | undefined,
+): Promise<{ thumbnailStorageKey?: string; warning?: string }> {
+  if (!thumbnailFile) {
+    return {};
+  }
+
+  try {
+    const signed = await apiRequest<ThumbnailSignResponse>(
+      `/api/studio/upload/${videoId}/thumbnail`,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          mimeType: thumbnailFile.type,
+          fileSizeBytes: thumbnailFile.size,
+        }),
+      },
+    );
+
+    if (
+      !signed.success ||
+      !signed.uploadUrl ||
+      !signed.thumbnailStorageKey
+    ) {
+      throw new Error(signed.error || "Could not sign thumbnail upload.");
+    }
+
+    const putResponse = await fetch(signed.uploadUrl, {
+      method: "PUT",
+      headers: {
+        "Content-Type": signed.contentType || thumbnailFile.type,
+      },
+      body: thumbnailFile,
+    });
+
+    if (!putResponse.ok) {
+      throw new Error(`Thumbnail upload failed: HTTP ${putResponse.status}`);
+    }
+
+    return { thumbnailStorageKey: signed.thumbnailStorageKey };
+  } catch (err) {
+    console.warn("[VEYRO] Non-blocking thumbnail upload failed:", err);
+    return {
+      warning:
+        "Video uploaded, but thumbnail upload failed. Your video is ready without a thumbnail.",
+    };
+  }
+}
+
 export async function uploadVideoMultipart(
   file: File,
   draft: UploadDraft,
   onProgress: (progress: MultipartUploadProgress) => void,
+  thumbnailFile?: File | null,
 ): Promise<MultipartUploadResult> {
   if (!draft.audience) {
     throw new Error("Please select an audience setting.");
@@ -234,6 +296,12 @@ export async function uploadVideoMultipart(
     }
 
     videoId = initialized.video.id;
+
+    // 1b. Upload optional thumbnail (non-blocking: failure never blocks video upload).
+    const thumbnailUploadPromise = uploadOptionalThumbnail(
+      videoId,
+      thumbnailFile,
+    );
 
     // 2. Create the B2 multipart upload session.
     const multipart = await apiRequest<MultipartResponse>(
@@ -356,12 +424,19 @@ export async function uploadVideoMultipart(
       throw new Error("Not all video parts were uploaded.");
     }
 
+    const thumbnailOutcome = await thumbnailUploadPromise;
+
     // 6. Complete multipart upload and verify B2 object -> moves video to "ready".
     const completed = await apiRequest<CompleteResponse>(
       `/api/studio/upload/${videoId}/complete`,
       {
         method: "POST",
-        body: JSON.stringify({ parts: completedParts }),
+        body: JSON.stringify({
+          parts: completedParts,
+          ...(thumbnailOutcome.thumbnailStorageKey
+            ? { thumbnailStorageKey: thumbnailOutcome.thumbnailStorageKey }
+            : {}),
+        }),
       },
     );
 
@@ -373,6 +448,8 @@ export async function uploadVideoMultipart(
       videoId,
       status: "ready",
       visibility: completed.video?.visibility || draft.visibility,
+      thumbnailWarning:
+        thumbnailOutcome.warning ?? completed.thumbnailWarning,
     };
   } catch (error) {
     console.error("[VEYRO] Multipart upload failed:", error);

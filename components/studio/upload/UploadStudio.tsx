@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, Loader2, UploadCloud } from "lucide-react";
+import { captureVideoThumbnail } from "@/features/upload/thumbnail-capture";
 
 import UploadStepper from "./UploadStepper";
 import UploadFileStep from "./file/UploadFileStep";
@@ -29,8 +30,11 @@ export default function UploadStudio() {
   const [file, setFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState("");
 
-  const [, setThumbnailFile] = useState<File | null>(null);
+  const [thumbnailFile, setThumbnailFile] = useState<File | null>(null);
   const [thumbnailPreview, setThumbnailPreview] = useState("");
+  const [thumbnailNotice, setThumbnailNotice] = useState("");
+  const activeVideoFileRef = useRef<File | null>(null);
+  const customThumbnailRef = useRef(false);
 
   const [step, setStep] = useState<UploadStep>("details");
   const [draft, setDraft] = useState<UploadDraft>(INITIAL_UPLOAD_DRAFT);
@@ -67,8 +71,14 @@ export default function UploadStudio() {
 
   function handleFile(selectedFile: File) {
     setError("");
+    setThumbnailNotice("");
     setUploadedVideoId(null);
     setUploadAttempted(false);
+
+    activeVideoFileRef.current = selectedFile;
+    customThumbnailRef.current = false;
+    setThumbnailFile(null);
+    setThumbnailPreview("");
 
     setPreviewUrl(URL.createObjectURL(selectedFile));
     setFile(selectedFile);
@@ -78,15 +88,37 @@ export default function UploadStudio() {
       totalBytes: 0,
       percentage: 0,
     });
+
+    void captureVideoThumbnail(selectedFile).then((captured) => {
+      if (
+        activeVideoFileRef.current !== selectedFile ||
+        customThumbnailRef.current
+      ) {
+        return;
+      }
+
+      if (captured) {
+        setThumbnailFile(captured);
+        setThumbnailPreview(URL.createObjectURL(captured));
+        return;
+      }
+
+      setThumbnailNotice(
+        "Auto-thumbnail capture was unavailable for this video. You can select a custom image or upload without one.",
+      );
+    });
   }
 
   function handleThumbnailSelect(selectedFile: File) {
+    customThumbnailRef.current = true;
     setThumbnailFile(selectedFile);
     setThumbnailPreview(URL.createObjectURL(selectedFile));
+    setThumbnailNotice("");
     setError("");
   }
 
   function removeThumbnail() {
+    customThumbnailRef.current = true;
     setThumbnailFile(null);
     setThumbnailPreview("");
   }
@@ -139,8 +171,12 @@ export default function UploadStudio() {
   function changeFile() {
     if (isUploading) return;
 
+    activeVideoFileRef.current = null;
+    customThumbnailRef.current = false;
+
     setFile(null);
     setPreviewUrl("");
+    setThumbnailNotice("");
 
     removeThumbnail();
 
@@ -189,12 +225,22 @@ export default function UploadStudio() {
     });
 
     try {
-      const result = await uploadVideoMultipart(file, draft, (progress) => {
-        setUploadProgress(progress);
-      });
+      const result = await uploadVideoMultipart(
+        file,
+        draft,
+        (progress) => {
+          setUploadProgress(progress);
+        },
+        thumbnailFile,
+      );
 
       setUploadedVideoId(result.videoId);
       setError("");
+
+      if (result.thumbnailWarning) {
+        setThumbnailNotice(result.thumbnailWarning);
+        return;
+      }
 
       // Redirect to VEYRO homepage after successful upload
       router.replace("/");
@@ -248,6 +294,15 @@ export default function UploadStudio() {
                     onThumbnailSelect={handleThumbnailSelect}
                     onThumbnailRemove={removeThumbnail}
                   />
+
+                  {thumbnailNotice && (
+                    <p
+                      role="status"
+                      className="mt-3 rounded-lg border border-veyro-gold/30 bg-veyro-gold/10 px-3 py-2 text-xs text-veyro-gold"
+                    >
+                      {thumbnailNotice}
+                    </p>
+                  )}
                 </div>
               </div>
             )}
@@ -296,6 +351,23 @@ export default function UploadStudio() {
                       <p className="text-xs text-green-400">
                         Current status: Ready
                       </p>
+
+                      {thumbnailNotice && (
+                        <p
+                          role="status"
+                          className="rounded-lg border border-veyro-gold/30 bg-veyro-gold/10 px-3 py-2 text-xs text-veyro-gold"
+                        >
+                          {thumbnailNotice}
+                        </p>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() => router.replace("/")}
+                        className="rounded-control bg-gradient-to-r from-veyro-coral to-veyro-gold px-5 py-2.5 text-xs font-bold text-white transition hover:brightness-110"
+                      >
+                        Go to home feed
+                      </button>
                     </div>
                   ) : (
                     <div className="space-y-5">

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import {
   Home,
   Clapperboard,
@@ -24,6 +25,7 @@ import {
   PanelLeftOpen,
 } from "lucide-react";
 import { IconButton } from "@/components/ui";
+import { isSidebarLinkActive } from "./nav-utils";
 
 type NavItem = {
   label: string;
@@ -73,10 +75,12 @@ function SectionHeading({
 function NavigationLink({
   item,
   collapsed,
+  active,
   onNavigate,
 }: {
   item: NavItem;
   collapsed: boolean;
+  active: boolean;
   onNavigate?: () => void;
 }) {
   const Icon = item.icon;
@@ -85,13 +89,20 @@ function NavigationLink({
     <Link
       href={item.href}
       onClick={onNavigate}
+      aria-current={active ? "page" : undefined}
       title={collapsed ? item.label : undefined}
-      className="group flex min-h-11 items-center gap-3 rounded-control px-3 py-2 text-sm text-slate-300 transition hover:bg-veyro-surface hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral"
+      className={`group flex min-h-11 items-center gap-3 rounded-control px-3 py-2 text-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral ${
+        active
+          ? "border border-white/10 bg-veyro-surface font-semibold text-white"
+          : "text-slate-300 hover:bg-veyro-surface hover:text-white"
+      }`}
     >
       <Icon
         size={20}
-        strokeWidth={1.8}
-        className="shrink-0 transition group-hover:text-veyro-gold"
+        strokeWidth={active ? 2.2 : 1.8}
+        className={`shrink-0 transition ${
+          active ? "text-veyro-coral" : "group-hover:text-veyro-gold"
+        }`}
       />
       {!collapsed && <span className="truncate">{item.label}</span>}
     </Link>
@@ -99,22 +110,64 @@ function NavigationLink({
 }
 
 export default function Sidebar() {
+  const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [regionalOpen, setRegionalOpen] = useState(true);
 
   useEffect(() => {
-    function handleToggle() {
+    function handleDesktopToggle() {
       setCollapsed((value) => !value);
+    }
+
+    function handleMobileToggle() {
       setMobileOpen((value) => !value);
     }
 
-    window.addEventListener("veyro:sidebar-toggle", handleToggle);
+    window.addEventListener(
+      "veyro:desktop-sidebar-toggle",
+      handleDesktopToggle,
+    );
+    window.addEventListener("veyro:mobile-drawer-toggle", handleMobileToggle);
 
     return () => {
-      window.removeEventListener("veyro:sidebar-toggle", handleToggle);
+      window.removeEventListener(
+        "veyro:desktop-sidebar-toggle",
+        handleDesktopToggle,
+      );
+      window.removeEventListener(
+        "veyro:mobile-drawer-toggle",
+        handleMobileToggle,
+      );
     };
   }, []);
+
+  useEffect(() => {
+    window.dispatchEvent(
+      new CustomEvent("veyro:desktop-sidebar-state", {
+        detail: { collapsed },
+      }),
+    );
+  }, [collapsed]);
+
+  useEffect(() => {
+    window.dispatchEvent(
+      new CustomEvent("veyro:mobile-drawer-state", {
+        detail: { open: mobileOpen },
+      }),
+    );
+
+    if (!mobileOpen) return;
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setMobileOpen(false);
+      }
+    }
+
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [mobileOpen]);
 
   function closeMobile() {
     setMobileOpen(false);
@@ -129,6 +182,7 @@ export default function Sidebar() {
               key={item.label}
               item={item}
               collapsed={isCollapsed}
+              active={isSidebarLinkActive(pathname, item.href)}
               onNavigate={onNavigate}
             />
           ))}
@@ -144,6 +198,7 @@ export default function Sidebar() {
               key={item.label}
               item={item}
               collapsed={isCollapsed}
+              active={isSidebarLinkActive(pathname, item.href)}
               onNavigate={onNavigate}
             />
           ))}
@@ -157,6 +212,7 @@ export default function Sidebar() {
           <NavigationLink
             item={{ label: "Creator Studio", href: "/studio", icon: Video }}
             collapsed={isCollapsed}
+            active={isSidebarLinkActive(pathname, "/studio")}
             onNavigate={onNavigate}
           />
           <NavigationLink
@@ -166,6 +222,7 @@ export default function Sidebar() {
               icon: Upload,
             }}
             collapsed={isCollapsed}
+            active={isSidebarLinkActive(pathname, "/studio/upload")}
             onNavigate={onNavigate}
           />
         </div>
@@ -198,6 +255,7 @@ export default function Sidebar() {
                 key={item.label}
                 item={item}
                 collapsed={isCollapsed}
+                active={isSidebarLinkActive(pathname, item.href)}
                 onNavigate={onNavigate}
               />
             ))}

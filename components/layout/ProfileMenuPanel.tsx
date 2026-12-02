@@ -16,12 +16,8 @@ import {
   Plus,
   X,
   Download,
-  Sun,
-  Moon,
 } from "lucide-react";
 import { Avatar, Button, IconButton } from "@/components/ui";
-
-export type Theme = "dark" | "light";
 
 type MenuLink = {
   label: string;
@@ -100,12 +96,10 @@ interface ProfileMenuPanelProps {
   confirmSignOut: boolean;
   signingOut: boolean;
   dataSaver: boolean;
-  theme: Theme;
   onClose: () => void;
   onConfirmSignOut: (value: boolean) => void;
   onSignOut: () => void;
   onToggleDataSaver: () => void;
-  onSetTheme: (theme: Theme) => void;
 }
 
 export default function ProfileMenuPanel({
@@ -116,12 +110,10 @@ export default function ProfileMenuPanel({
   confirmSignOut,
   signingOut,
   dataSaver,
-  theme,
   onClose,
   onConfirmSignOut,
   onSignOut,
   onToggleDataSaver,
-  onSetTheme,
 }: ProfileMenuPanelProps) {
   if (confirmSignOut) {
     return (
@@ -204,7 +196,7 @@ export default function ProfileMenuPanel({
             href="/channel"
             role="menuitem"
             onClick={onClose}
-            className="mt-4 flex items-center justify-between rounded-control border border-veyro-coral/25 bg-veyro-coral/[0.07] px-3 py-2.5 text-sm font-semibold text-[#FF7B85] transition hover:border-veyro-coral/50 hover:bg-veyro-coral/[0.13] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral"
+            className="mt-4 flex items-center justify-between rounded-control border border-veyro-coral/25 bg-veyro-coral/[0.07] px-3 py-2.5 text-sm font-semibold text-veyro-coral transition hover:border-veyro-coral/50 hover:bg-veyro-coral/[0.13] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral"
           >
             View your channel
             <ChevronRight size={16} />
@@ -225,7 +217,7 @@ export default function ProfileMenuPanel({
             href="/studio/upload"
             role="menuitem"
             onClick={onClose}
-            className="mx-1 mt-1 flex items-center justify-center gap-2 rounded-control bg-gradient-to-r from-veyro-coral to-[#FF7A45] px-3 py-2.5 text-sm font-bold text-white shadow-lg shadow-veyro-coral/10 transition hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral"
+            className="mx-1 mt-1 flex items-center justify-center gap-2 rounded-control bg-gradient-to-r from-veyro-coral to-veyro-gold px-3 py-2.5 text-sm font-bold text-white shadow-lg shadow-veyro-coral/10 transition hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral"
           >
             <Plus size={17} />
             Upload video
@@ -266,49 +258,6 @@ export default function ProfileMenuPanel({
                 }`}
               />
             </button>
-          </div>
-
-          <div className="px-3 py-3">
-            <div className="mb-3 flex items-center gap-3">
-              <Settings size={18} className="text-slate-400" />
-              <span className="text-sm font-medium text-slate-200">
-                Appearance
-              </span>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => onSetTheme("dark")}
-                aria-pressed={theme === "dark"}
-                className={`flex items-center justify-center gap-2 rounded-control border px-3 py-2.5 text-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral ${
-                  theme === "dark"
-                    ? "border-veyro-coral/60 bg-veyro-coral/10 text-white"
-                    : "border-white/10 bg-white/[0.03] text-slate-400 hover:bg-white/[0.07]"
-                }`}
-              >
-                <Moon size={16} />
-                Dark
-              </button>
-
-              <button
-                type="button"
-                onClick={() => onSetTheme("light")}
-                aria-pressed={theme === "light"}
-                className={`flex items-center justify-center gap-2 rounded-control border px-3 py-2.5 text-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral ${
-                  theme === "light"
-                    ? "border-veyro-coral/60 bg-veyro-coral/10 text-white"
-                    : "border-white/10 bg-white/[0.03] text-slate-400 hover:bg-white/[0.07]"
-                }`}
-              >
-                <Sun size={16} />
-                Light
-              </button>
-            </div>
-
-            <p className="mt-2 px-1 text-[11px] leading-4 text-slate-500">
-              Theme preference is saved on this device.
-            </p>
           </div>
         </div>
 

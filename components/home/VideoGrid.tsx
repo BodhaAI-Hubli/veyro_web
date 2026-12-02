@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Clock3, Eye } from "lucide-react";
 import CategoryFilter from "@/components/home/CategoryFilter";
 import EmptyState from "@/components/home/EmptyState";
@@ -14,9 +15,15 @@ import {
 type Props = {
   videos: FeedVideo[];
   loadError?: boolean;
+  searchQuery?: string;
 };
 
-export default function VideoGrid({ videos, loadError = false }: Props) {
+export default function VideoGrid({
+  videos,
+  loadError = false,
+  searchQuery = "",
+}: Props) {
+  const router = useRouter();
   const [category, setCategory] = useState("All");
   const [sort, setSort] = useState<VideoSortOption>("latest");
 
@@ -28,22 +35,30 @@ export default function VideoGrid({ videos, loadError = false }: Props) {
   const resetFilters = () => {
     setCategory("All");
     setSort("latest");
+
+    if (searchQuery) {
+      router.push("/");
+    }
   };
 
+  const heading = searchQuery
+    ? `Results for "${searchQuery}"`
+    : category === "All"
+      ? "Explore videos"
+      : category;
+
   return (
-    <section id="video-discovery" className="scroll-mt-6">
-      <div className="sticky top-0 z-20 -mx-4 mb-5 border-b border-white/[0.06] bg-veyro-bg/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
+    <section id="video-discovery" className="scroll-mt-20">
+      <div className="sticky top-16 z-20 -mx-4 mb-6 border-b border-white/[0.06] bg-veyro-bg/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
         <CategoryFilter
           activeCategory={category}
           onCategoryChange={setCategory}
         />
       </div>
 
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-xl font-bold text-white">
-            {category === "All" ? "Explore videos" : category}
-          </h2>
+          <h1 className="text-xl font-bold text-white">{heading}</h1>
 
           <p className="mt-1 text-xs text-veyro-muted">
             {filteredVideos.length}{" "}
@@ -94,9 +109,21 @@ export default function VideoGrid({ videos, loadError = false }: Props) {
         />
       ) : filteredVideos.length === 0 ? (
         <EmptyState
-          onReset={resetFilters}
-          title="No videos found"
-          message="Try another category. New videos will appear here when creators publish them."
+          onReset={
+            searchQuery || category !== "All" || sort !== "latest"
+              ? resetFilters
+              : undefined
+          }
+          title={
+            searchQuery
+              ? `No results for "${searchQuery}"`
+              : "No videos found"
+          }
+          message={
+            searchQuery
+              ? "Try a different search term or clear your filters."
+              : "New videos will appear here when creators publish them."
+          }
         />
       ) : (
         <div className="grid grid-cols-1 gap-x-5 gap-y-8 min-[480px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">

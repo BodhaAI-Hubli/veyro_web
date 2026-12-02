@@ -20,13 +20,14 @@ export default function MobileSearchBar({ onClose }: Props) {
     if (!value) return;
 
     router.push(`/?search=${encodeURIComponent(value)}`);
+    onClose();
   }
 
   return (
     <form
       onSubmit={handleSearch}
       role="search"
-      className="flex items-center gap-2 border-t border-slate-800 px-3 py-3 md:hidden"
+      className="flex items-center gap-2"
     >
       <div className="flex min-w-0 flex-1 items-center rounded-pill border border-slate-700 bg-veyro-surface px-4 focus-within:border-veyro-coral">
         <Search size={18} className="shrink-0 text-slate-400" aria-hidden="true" />

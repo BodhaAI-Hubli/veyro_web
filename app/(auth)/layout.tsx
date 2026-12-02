@@ -6,7 +6,7 @@ export default function AuthLayout({
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-veyro-bg px-4">
+    <main className="flex min-h-screen flex-col items-center justify-center bg-veyro-bg px-4 py-8">
       <div className="mb-8 flex flex-col items-center gap-2">
         <Image
           src="/images/logo.png"
@@ -21,6 +21,6 @@ export default function AuthLayout({
         </p>
       </div>
       {children}
-    </div>
+    </main>
   );
 }

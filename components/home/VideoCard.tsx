@@ -38,13 +38,15 @@ export default function VideoCard({ video }: { video: FeedVideo }) {
               className="object-cover transition duration-300 group-hover:scale-[1.04]"
             />
           ) : (
-            <div className="flex h-full items-center justify-center bg-gradient-to-br from-veyro-surface via-[#29233C] to-[#562632]">
-              <Play
-                size={36}
-                fill="currentColor"
-                className="text-white/80"
-                aria-hidden="true"
-              />
+            <div className="flex h-full flex-col items-center justify-center gap-2 bg-gradient-to-br from-veyro-surface via-veyro-surface-alt to-veyro-coral/20 px-4 text-center">
+              <span className="flex h-12 w-12 items-center justify-center rounded-pill border border-white/10 bg-white/5 text-white/85">
+                <Play size={22} fill="currentColor" aria-hidden="true" />
+              </span>
+              {video.category && (
+                <span className="max-w-full truncate text-[11px] font-medium text-veyro-muted">
+                  {video.category}
+                </span>
+              )}
             </div>
           )}
 

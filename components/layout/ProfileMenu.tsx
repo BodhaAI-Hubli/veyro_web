@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { SignInButton, useClerk, useUser } from "@clerk/nextjs";
 import { ChevronDown, UserRound } from "lucide-react";
 import { Avatar } from "@/components/ui";
-import ProfileMenuPanel, { type Theme } from "./ProfileMenuPanel";
+import ProfileMenuPanel from "./ProfileMenuPanel";
 
 export default function ProfileMenu() {
   const { isLoaded, isSignedIn, user } = useUser();
@@ -20,31 +20,16 @@ export default function ProfileMenu() {
       return false;
     }
   });
-  const [theme, setTheme] = useState<Theme>(() => {
-    try {
-      const savedTheme = localStorage.getItem("veyro-theme");
-      return savedTheme === "light" ? "light" : "dark";
-    } catch {
-      return "dark";
-    }
-  });
 
   const menuRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     const root = document.documentElement;
-
-    root.classList.toggle("dark", theme === "dark");
-    root.classList.toggle("light", theme === "light");
-    root.style.colorScheme = theme;
-
-    try {
-      localStorage.setItem("veyro-theme", theme);
-    } catch {
-      // Theme remains active for the current session.
-    }
-  }, [theme]);
+    root.classList.add("dark");
+    root.classList.remove("light");
+    root.style.colorScheme = "dark";
+  }, []);
 
   useEffect(() => {
     try {
@@ -105,13 +90,13 @@ export default function ProfileMenu() {
 
   if (!isLoaded) {
     return (
-      <div className="hidden h-10 w-10 animate-pulse rounded-pill bg-slate-800 lg:block" />
+      <div className="hidden h-10 w-10 animate-pulse rounded-pill bg-slate-800 md:block" />
     );
   }
 
   if (!isSignedIn || !user) {
     return (
-      <div className="hidden lg:block">
+      <div className="hidden md:block">
         <SignInButton mode="redirect">
           <button
             type="button"
@@ -131,7 +116,7 @@ export default function ProfileMenu() {
   const avatar = user.imageUrl ?? null;
 
   return (
-    <div ref={menuRef} className="relative hidden lg:block">
+    <div ref={menuRef} className="relative hidden md:block">
       <button
         ref={triggerRef}
         type="button"
@@ -181,12 +166,10 @@ export default function ProfileMenu() {
           confirmSignOut={confirmSignOut}
           signingOut={signingOut}
           dataSaver={dataSaver}
-          theme={theme}
           onClose={closeMenu}
           onConfirmSignOut={setConfirmSignOut}
           onSignOut={handleSignOut}
           onToggleDataSaver={() => setDataSaver((value) => !value)}
-          onSetTheme={setTheme}
         />
       </div>
     </div>

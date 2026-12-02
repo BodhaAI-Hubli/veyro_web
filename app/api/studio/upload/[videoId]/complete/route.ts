@@ -3,9 +3,15 @@ import { auth } from "@clerk/nextjs/server";
 
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import {
-  completeVideoMultipartUpload,
-  verifyVideoObject,
+  MAX_THUMBNAIL_SIZE,
   MULTIPART_PART_SIZE,
+  completeVideoMultipartUpload,
+  deleteStorageObject,
+  isAllowedThumbnailType,
+  promoteThumbnailObject,
+  resolveVerifiedThumbnailDestination,
+  verifyThumbnailObject,
+  verifyVideoObject,
 } from "@/lib/b2";
 
 type RouteContext = {
@@ -21,6 +27,105 @@ const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const PART_SIZE = MULTIPART_PART_SIZE;
+
+function deriveThumbnailUrl(thumbnailStorageKey: string): string | null {
+  const baseUrl = process.env.NEXT_PUBLIC_MEDIA_BASE_URL?.trim();
+  if (!baseUrl) return null;
+
+  try {
+    const parsed = new URL(baseUrl);
+    const normalizedBase = parsed.toString().replace(/\/+$/, "");
+    return `${normalizedBase}/${thumbnailStorageKey}`;
+  } catch {
+    return null;
+  }
+}
+
+async function attachVerifiedThumbnail(
+  supabase: Awaited<ReturnType<typeof createServerSupabaseClient>>,
+  profileId: string,
+  videoId: string,
+  rawThumbnailStorageKey: unknown,
+): Promise<{ attached: boolean; warning?: string }> {
+  if (
+    typeof rawThumbnailStorageKey !== "string" ||
+    !rawThumbnailStorageKey.trim()
+  ) {
+    return { attached: false };
+  }
+
+  const pendingKey = rawThumbnailStorageKey.trim();
+
+  try {
+    const destinationKey = resolveVerifiedThumbnailDestination(
+      pendingKey,
+      profileId,
+      videoId,
+    );
+
+    if (!destinationKey) {
+      return {
+        attached: false,
+        warning: "Video is ready, but the thumbnail key could not be verified.",
+      };
+    }
+
+    const head = await verifyThumbnailObject(pendingKey);
+
+    if (
+      head.contentLength === null ||
+      head.contentLength <= 0 ||
+      head.contentLength > MAX_THUMBNAIL_SIZE ||
+      !head.contentType ||
+      !isAllowedThumbnailType(head.contentType)
+    ) {
+      await deleteStorageObject(pendingKey).catch(() => undefined);
+      return {
+        attached: false,
+        warning:
+          "Video is ready, but the uploaded thumbnail failed type or 2 MB size verification.",
+      };
+    }
+
+    await promoteThumbnailObject(pendingKey, destinationKey);
+
+    const derivedUrl = deriveThumbnailUrl(destinationKey);
+
+    const { error: updateError } = await supabase
+      .from("videos")
+      .update({
+        thumbnail_storage_key: destinationKey,
+        ...(derivedUrl ? { thumbnail_url: derivedUrl } : {}),
+      })
+      .eq("id", videoId)
+      .eq("profile_id", profileId);
+
+    if (updateError) {
+      console.warn("[VEYRO] Could not persist video thumbnail:", {
+        videoId,
+        code: updateError.code,
+        message: updateError.message,
+      });
+      return {
+        attached: false,
+        warning:
+          "Video is ready, but the thumbnail could not be saved to the database.",
+      };
+    }
+
+    return { attached: true };
+  } catch (error) {
+    console.warn("[VEYRO] Non-blocking thumbnail verification failed:", {
+      videoId,
+      error,
+    });
+    return {
+      attached: false,
+      warning:
+        "Video is ready, but thumbnail verification failed. You can update it later.",
+    };
+  }
+}
 
 function errorResponse(message: string, status: number) {
   return NextResponse.json({ success: false, error: message }, { status });
@@ -52,6 +157,9 @@ export async function POST(request: Request, { params }: RouteContext) {
     ) {
       return errorResponse("Multipart parts are required.", 400);
     }
+
+    const rawThumbnailStorageKey =
+      "thumbnailStorageKey" in body ? body.thumbnailStorageKey : undefined;
 
     const parts: SubmittedPart[] = [];
 
@@ -268,6 +376,14 @@ export async function POST(request: Request, { params }: RouteContext) {
       }
     }
 
+    // 11b. Verify & attach optional thumbnail (non-blocking: video upload must still succeed).
+    const thumbnailOutcome = await attachVerifiedThumbnail(
+      supabase,
+      profile.id,
+      videoId,
+      rawThumbnailStorageKey,
+    );
+
     // 12. Transition draft -> ready (direct publishing for MVP without transcoding).
     const expectedStatus = video.status === "uploaded" ? "uploaded" : "draft";
     const { data: transition, error: transitionError } = await supabase.rpc(
@@ -297,6 +413,7 @@ export async function POST(request: Request, { params }: RouteContext) {
     console.info("[VEYRO] Video upload successfully finalized:", {
       videoId,
       status: updatedVideo.status,
+      thumbnailAttached: thumbnailOutcome.attached,
     });
 
     // 13. Return success.
@@ -308,6 +425,8 @@ export async function POST(request: Request, { params }: RouteContext) {
         visibility: video.visibility,
       },
       objectVerified: true,
+      thumbnailAttached: thumbnailOutcome.attached,
+      thumbnailWarning: thumbnailOutcome.warning,
       message: "Video uploaded and verified successfully.",
     });
   } catch (error) {

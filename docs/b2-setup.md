@@ -28,6 +28,16 @@ This document details the configuration required for the Backblaze B2 bucket pow
 
 This ensures all abandoned or broken multipart upload chunks are automatically purged within 24 hours, preventing phantom storage charges.
 
+### Purging Orphaned Thumbnails (`thumbnails/pending/`)
+Thumbnails are uploaded directly by the browser to `thumbnails/pending/<profileId>/<videoId>/<uuid>.<ext>`. Only after `/api/studio/upload/[videoId]/complete` verifies size (`<= 2 MB`) and MIME (`image/jpeg`, `image/png`, `image/webp`) is the object promoted to `thumbnails/<profileId>/<videoId>/<uuid>.<ext>` and attached to the video row.
+
+Configure a second Backblaze B2 Lifecycle Rule to clean up orphaned thumbnails from abandoned or failed uploads:
+- **File prefix (`fileNamePrefix`)**: `thumbnails/pending/`
+- **Days till hiding (`daysFromUploadingToHiding`)**: `1`
+- **Days till deleting (`daysFromHidingToDeleting`)**: `1`
+
+This guarantees unverified/orphaned pending thumbnails expire automatically without ever affecting verified thumbnails stored under `thumbnails/<profileId>/`.
+
 ---
 
 ## 3. CORS Rules (Cross-Origin Resource Sharing)

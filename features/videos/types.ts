@@ -27,12 +27,21 @@ export interface VideoRecord {
   created_at: string;
 }
 
-/** Minimal projection currently queried by the public home feed. */
+/** Projection queried by the public home feed and search. */
 export interface PublicVideoRow {
   id: string;
   title: string;
   status: VideoStatus | string;
   visibility: VideoVisibility | string;
+  description?: string | null;
+  category?: string | null;
+  language?: string | null;
+  tags?: string[] | null;
+  thumbnail_url?: string | null;
+  thumbnail_storage_key?: string | null;
+  created_at?: string | null;
+  view_count?: number | null;
+  channels?: FeedChannel | FeedChannel[] | null;
 }
 
 export type FeedChannel = ChannelSummary;

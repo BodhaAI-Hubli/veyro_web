@@ -3,7 +3,9 @@ import "server-only";
 import {
   AbortMultipartUploadCommand,
   CompleteMultipartUploadCommand,
+  CopyObjectCommand,
   CreateMultipartUploadCommand,
+  DeleteObjectCommand,
   GetObjectCommand,
   HeadObjectCommand,
   PutObjectCommand,
@@ -44,12 +46,74 @@ const s3 = new S3Client({
 export const MAX_VIDEO_SIZE = 100 * 1024 * 1024; // 100MB per MVP budget rule
 export const MULTIPART_PART_SIZE = 8 * 1024 * 1024; // 8MB parts
 export const MAX_MULTIPART_PARTS = 10000;
+export const MAX_THUMBNAIL_SIZE = 2 * 1024 * 1024; // 2MB per budget/thumbnail decision
 
 const ALLOWED_VIDEO_TYPES = ["video/mp4"];
+export const ALLOWED_THUMBNAIL_TYPES = [
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+] as const;
+
+const THUMBNAIL_EXTENSION_MAP: Record<string, string> = {
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp",
+};
+
+const THUMBNAIL_FILENAME_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(jpg|png|webp)$/i;
 
 // ========================================================
 // VALIDATION
 // ========================================================
+
+export function normalizeMimeType(contentType: string): string {
+  return contentType.split(";")[0].trim().toLowerCase();
+}
+
+export function isAllowedThumbnailType(contentType: string): boolean {
+  return (ALLOWED_THUMBNAIL_TYPES as readonly string[]).includes(
+    normalizeMimeType(contentType),
+  );
+}
+
+export function getThumbnailExtension(contentType: string): string {
+  const normalized = normalizeMimeType(contentType);
+  const ext = THUMBNAIL_EXTENSION_MAP[normalized];
+  if (!ext) {
+    throw new Error("Unsupported thumbnail content type.");
+  }
+  return ext;
+}
+
+export function buildPendingThumbnailKey(
+  profileId: string,
+  videoId: string,
+  fileId: string,
+  contentType: string,
+): string {
+  const ext = getThumbnailExtension(contentType);
+  return `thumbnails/pending/${profileId}/${videoId}/${fileId}.${ext}`;
+}
+
+export function resolveVerifiedThumbnailDestination(
+  pendingKey: string,
+  profileId: string,
+  videoId: string,
+): string | null {
+  const expectedPrefix = `thumbnails/pending/${profileId}/${videoId}/`;
+  if (!pendingKey.startsWith(expectedPrefix)) {
+    return null;
+  }
+
+  const filename = pendingKey.slice(expectedPrefix.length);
+  if (!THUMBNAIL_FILENAME_PATTERN.test(filename)) {
+    return null;
+  }
+
+  return `thumbnails/${profileId}/${videoId}/${filename}`;
+}
 
 function validateStorageKey(storageKey: string) {
   if (
@@ -66,6 +130,12 @@ function validateStorageKey(storageKey: string) {
 function validateVideoContentType(contentType: string) {
   if (!ALLOWED_VIDEO_TYPES.includes(contentType)) {
     throw new Error("Unsupported video content type.");
+  }
+}
+
+function validateThumbnailContentType(contentType: string) {
+  if (!isAllowedThumbnailType(contentType)) {
+    throw new Error("Unsupported thumbnail content type.");
   }
 }
 
@@ -246,10 +316,10 @@ export async function createVideoPlaybackUrl(storageKey: string) {
 }
 
 // ========================================================
-// 7. VERIFY OBJECT
+// 7. VERIFY & MANAGE OBJECTS
 // ========================================================
 
-export async function verifyVideoObject(storageKey: string) {
+async function headStorageObject(storageKey: string) {
   validateStorageKey(storageKey);
 
   const result = await s3.send(
@@ -264,4 +334,83 @@ export async function verifyVideoObject(storageKey: string) {
     contentLength: result.ContentLength ?? null,
     contentType: result.ContentType ?? null,
   };
+}
+
+export async function verifyVideoObject(storageKey: string) {
+  return headStorageObject(storageKey);
+}
+
+// ========================================================
+// 8. THUMBNAIL UPLOAD, PROMOTION & PLAYBACK
+// ========================================================
+
+export async function createThumbnailUploadUrl(
+  storageKey: string,
+  contentType: string,
+) {
+  validateStorageKey(storageKey);
+  const normalizedType = normalizeMimeType(contentType);
+  validateThumbnailContentType(normalizedType);
+
+  return getSignedUrl(
+    s3,
+    new PutObjectCommand({
+      Bucket: bucket,
+      Key: storageKey,
+      ContentType: normalizedType,
+    }),
+    {
+      expiresIn: 600,
+    },
+  );
+}
+
+export async function verifyThumbnailObject(storageKey: string) {
+  return headStorageObject(storageKey);
+}
+
+export async function promoteThumbnailObject(
+  pendingKey: string,
+  destinationKey: string,
+) {
+  validateStorageKey(pendingKey);
+  validateStorageKey(destinationKey);
+
+  await s3.send(
+    new CopyObjectCommand({
+      Bucket: bucket,
+      Key: destinationKey,
+      CopySource: encodeURI(`${bucket}/${pendingKey}`),
+    }),
+  );
+
+  await deleteStorageObject(pendingKey).catch((error) => {
+    console.warn("[VEYRO] Pending thumbnail cleanup failed:", error);
+  });
+}
+
+export async function deleteStorageObject(storageKey: string) {
+  validateStorageKey(storageKey);
+
+  await s3.send(
+    new DeleteObjectCommand({
+      Bucket: bucket,
+      Key: storageKey,
+    }),
+  );
+}
+
+export async function createThumbnailPlaybackUrl(storageKey: string) {
+  validateStorageKey(storageKey);
+
+  return getSignedUrl(
+    s3,
+    new GetObjectCommand({
+      Bucket: bucket,
+      Key: storageKey,
+    }),
+    {
+      expiresIn: 3600,
+    },
+  );
 }

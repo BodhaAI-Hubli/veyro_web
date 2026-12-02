@@ -1,8 +1,9 @@
 "use client";
 
-import { useActionState, useCallback, useState } from "react";
+import { useActionState, useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CheckCircle, XCircle, Loader2 } from "lucide-react";
+import { Button } from "@/components/ui";
 import {
   submitOnboarding,
   checkUsernameAvailable,
@@ -107,9 +108,14 @@ export default function OnboardingForm() {
     []
   );
 
+  useEffect(() => {
+    if (state.success) {
+      router.replace("/");
+    }
+  }, [state.success, router]);
+
   // Redirect on success
   if (state.success) {
-    router.replace("/");
     return (
       <div className="flex flex-col items-center gap-3 py-12 text-center">
         <CheckCircle size={40} className="text-emerald-400" />
@@ -121,13 +127,13 @@ export default function OnboardingForm() {
   }
 
   const inputClass =
-    "w-full rounded-xl border border-slate-700 bg-[#0B0F19] px-4 py-3 text-sm text-white placeholder:text-slate-500 focus:border-[#FF4757] focus:outline-none focus:ring-1 focus:ring-[#FF4757] transition";
+    "w-full rounded-control border border-slate-700 bg-veyro-bg px-4 py-3 text-sm text-white placeholder:text-slate-500 focus:border-veyro-coral focus:outline-none focus:ring-1 focus:ring-veyro-coral transition";
   const labelClass = "mb-1.5 block text-sm font-medium text-slate-300";
 
   return (
     <form
       action={formAction}
-      className="space-y-5 rounded-2xl border border-slate-700 bg-[#1E293B] p-8 shadow-2xl"
+      className="space-y-5 rounded-card border border-slate-700 bg-veyro-surface p-8 shadow-2xl"
     >
       {/* Global error */}
       {state.error && (
@@ -216,7 +222,7 @@ export default function OnboardingForm() {
             placeholder="yourhandle"
             minLength={3}
             maxLength={30}
-            className="w-full rounded-r-xl border border-slate-700 bg-[#0B0F19] px-4 py-3 text-sm text-white placeholder:text-slate-500 focus:border-[#FF4757] focus:outline-none focus:ring-1 focus:ring-[#FF4757] transition"
+            className="w-full rounded-r-control border border-slate-700 bg-veyro-bg px-4 py-3 text-sm text-white placeholder:text-slate-500 focus:border-veyro-coral focus:outline-none focus:ring-1 focus:ring-veyro-coral transition"
             onBlur={handleHandleBlur}
             onChange={() => setHandleAvailable(null)}
             pattern="[a-z0-9._\-]{3,30}"
@@ -236,19 +242,16 @@ export default function OnboardingForm() {
         )}
       </div>
 
-      <button
+      <Button
         type="submit"
-        disabled={isPending}
-        className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#FF4757] to-[#FFA502] py-3 text-sm font-semibold text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+        variant="primary"
+        size="lg"
+        fullWidth
+        loading={isPending}
+        className="mt-2"
       >
-        {isPending ? (
-          <>
-            <Loader2 size={16} className="animate-spin" /> Setting up…
-          </>
-        ) : (
-          "Create my account"
-        )}
-      </button>
+        {isPending ? "Setting up…" : "Create my account"}
+      </Button>
     </form>
   );
 }

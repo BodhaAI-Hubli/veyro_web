@@ -21,7 +21,7 @@ export default function CategoryFilter({
   return (
     <nav
       aria-label="Video categories"
-      className="mb-6 flex gap-2 overflow-x-auto pb-2"
+      className="flex gap-2 overflow-x-auto py-0.5"
     >
       {categories.map((category) => {
         const active = category === activeCategory;

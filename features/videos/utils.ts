@@ -1,20 +1,20 @@
 import type { FeedChannel, FeedVideo, PublicVideoRow, VideoSortOption } from "./types";
 
-/** Convert a minimal Supabase video row into a normalized FeedVideo item. */
+/** Convert a Supabase public feed row into a normalized FeedVideo item. */
 export function toFeedVideo(row: PublicVideoRow): FeedVideo {
   return {
     id: row.id,
     title: row.title,
     status: row.status,
     visibility: row.visibility,
-    description: null,
-    category: null,
-    language: null,
-    tags: null,
-    thumbnail_url: null,
-    created_at: "",
-    view_count: null,
-    channels: null,
+    description: row.description ?? null,
+    category: row.category ?? null,
+    language: row.language ?? null,
+    tags: row.tags ?? null,
+    thumbnail_url: row.thumbnail_url ?? null,
+    created_at: row.created_at ?? "",
+    view_count: row.view_count ?? null,
+    channels: row.channels ?? null,
   };
 }
 
