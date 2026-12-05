@@ -8,6 +8,7 @@ import {
   DeleteObjectCommand,
   GetObjectCommand,
   HeadObjectCommand,
+  ListPartsCommand,
   PutObjectCommand,
   S3Client,
   UploadPartCommand,
@@ -44,7 +45,7 @@ const s3 = new S3Client({
 // ========================================================
 
 export const MAX_VIDEO_SIZE = 100 * 1024 * 1024; // 100MB per MVP budget rule
-export const MULTIPART_PART_SIZE = 8 * 1024 * 1024; // 8MB parts
+export const MULTIPART_PART_SIZE = 5 * 1024 * 1024; // 5MB parts (B2 S3 minimum)
 export const MAX_MULTIPART_PARTS = 10000;
 export const MAX_THUMBNAIL_SIZE = 2 * 1024 * 1024; // 2MB per budget/thumbnail decision
 
@@ -203,6 +204,63 @@ export async function createVideoPartUploadUrl(
       expiresIn: 600,
     },
   );
+}
+
+export interface UploadedPartInfo {
+  PartNumber: number;
+  ETag: string;
+  Size: number;
+}
+
+// ========================================================
+// 2b. LIST UPLOADED PARTS (FOR RESUME)
+// ========================================================
+
+export async function listUploadedVideoParts(
+  storageKey: string,
+  uploadId: string,
+): Promise<UploadedPartInfo[]> {
+  validateStorageKey(storageKey);
+  validateUploadId(uploadId);
+
+  const parts: UploadedPartInfo[] = [];
+  let partNumberMarker: string | undefined;
+
+  while (true) {
+    const response = await s3.send(
+      new ListPartsCommand({
+        Bucket: bucket,
+        Key: storageKey,
+        UploadId: uploadId,
+        MaxParts: 1000,
+        ...(partNumberMarker ? { PartNumberMarker: partNumberMarker } : {}),
+      }),
+    );
+
+    for (const part of response.Parts ?? []) {
+      if (
+        typeof part.PartNumber === "number" &&
+        Number.isInteger(part.PartNumber) &&
+        part.PartNumber >= 1 &&
+        typeof part.ETag === "string" &&
+        part.ETag.length > 0
+      ) {
+        parts.push({
+          PartNumber: part.PartNumber,
+          ETag: part.ETag,
+          Size: typeof part.Size === "number" ? part.Size : 0,
+        });
+      }
+    }
+
+    if (!response.IsTruncated || !response.NextPartNumberMarker) {
+      break;
+    }
+
+    partNumberMarker = String(response.NextPartNumberMarker);
+  }
+
+  return parts.sort((a, b) => a.PartNumber - b.PartNumber);
 }
 
 // ========================================================

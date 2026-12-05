@@ -1,0 +1,10 @@
+[
+  {
+    "corsRuleName": "veyro-browser-upload",
+    "allowedOrigins": ["https://REPLACE-WITH-PRODUCTION-DOMAIN"],
+    "allowedOperations": ["s3_put", "s3_get", "s3_head"],
+    "allowedHeaders": ["*"],
+    "exposeHeaders": ["ETag"],
+    "maxAgeSeconds": 3600
+  }
+]

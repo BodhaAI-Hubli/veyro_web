@@ -26,6 +26,7 @@ vi.mock("@aws-sdk/client-s3", () => {
     PutObjectCommand: MockCommand,
     GetObjectCommand: MockCommand,
     HeadObjectCommand: MockCommand,
+    ListPartsCommand: MockCommand,
     CopyObjectCommand: MockCommand,
     DeleteObjectCommand: MockCommand,
   };
@@ -130,5 +131,32 @@ describe("lib/b2 thumbnail helpers", () => {
       "thumbnails/p/v/f.jpg",
     );
     expect(mockSend).toHaveBeenCalledTimes(3); // 1 head + copy + delete
+  });
+
+  it("uses 5MB multipart part size and lists paginated uploaded parts for resume", async () => {
+    expect(b2.MULTIPART_PART_SIZE).toBe(5 * 1024 * 1024);
+
+    mockSend
+      .mockResolvedValueOnce({
+        IsTruncated: true,
+        NextPartNumberMarker: "2",
+        Parts: [
+          { PartNumber: 2, ETag: '"etag-2"', Size: 5242880 },
+          { PartNumber: 1, ETag: '"etag-1"', Size: 5242880 },
+        ],
+      })
+      .mockResolvedValueOnce({
+        IsTruncated: false,
+        Parts: [{ PartNumber: 3, ETag: '"etag-3"', Size: 102400 }],
+      });
+
+    const parts = await b2.listUploadedVideoParts("videos/p/v", "upload-123");
+
+    expect(mockSend).toHaveBeenCalledTimes(2);
+    expect(parts).toEqual([
+      { PartNumber: 1, ETag: '"etag-1"', Size: 5242880 },
+      { PartNumber: 2, ETag: '"etag-2"', Size: 5242880 },
+      { PartNumber: 3, ETag: '"etag-3"', Size: 102400 },
+    ]);
   });
 });

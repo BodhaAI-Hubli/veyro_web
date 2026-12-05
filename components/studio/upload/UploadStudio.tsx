@@ -1,9 +1,16 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, Loader2, UploadCloud } from "lucide-react";
+import {
+  CheckCircle2,
+  Loader2,
+  RotateCcw,
+  UploadCloud,
+  WifiOff,
+  XCircle,
+} from "lucide-react";
 import { captureVideoThumbnail } from "@/features/upload/thumbnail-capture";
 
 import UploadStepper from "./UploadStepper";
@@ -23,7 +30,59 @@ import {
 import {
   uploadVideoMultipart,
   type MultipartUploadProgress,
+  type UploadStage,
 } from "@/lib/upload/multipart-upload";
+
+function getResumeStorageKey(selectedFile: File): string {
+  return `veyro:upload-resume:${selectedFile.name}:${selectedFile.size}:${selectedFile.lastModified}`;
+}
+
+function readSavedResume(
+  selectedFile: File,
+): { videoId: string; thumbnailStorageKey?: string } | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = sessionStorage.getItem(getResumeStorageKey(selectedFile));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as {
+      videoId?: unknown;
+      thumbnailStorageKey?: unknown;
+    };
+    if (typeof parsed.videoId === "string" && parsed.videoId) {
+      return {
+        videoId: parsed.videoId,
+        thumbnailStorageKey:
+          typeof parsed.thumbnailStorageKey === "string"
+            ? parsed.thumbnailStorageKey
+            : undefined,
+      };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function writeSavedResume(
+  selectedFile: File,
+  data: { videoId: string; thumbnailStorageKey?: string },
+) {
+  if (typeof window === "undefined") return;
+  try {
+    sessionStorage.setItem(getResumeStorageKey(selectedFile), JSON.stringify(data));
+  } catch {
+    // Ignore storage quota errors cleanly.
+  }
+}
+
+function clearSavedResume(selectedFile: File | null) {
+  if (!selectedFile || typeof window === "undefined") return;
+  try {
+    sessionStorage.removeItem(getResumeStorageKey(selectedFile));
+  } catch {
+    // Ignore storage errors cleanly.
+  }
+}
 
 export default function UploadStudio() {
   const router = useRouter();
@@ -42,8 +101,16 @@ export default function UploadStudio() {
 
   // Upload state
   const [isUploading, setIsUploading] = useState(false);
-  const [uploadAttempted, setUploadAttempted] = useState(false);
+  const [uploadStage, setUploadStage] = useState<UploadStage>("initializing");
+  const [hasFailedAttempt, setHasFailedAttempt] = useState(false);
+  const [isAborting, setIsAborting] = useState(false);
+  const [activeVideoId, setActiveVideoId] = useState<string | null>(null);
+  const [activeThumbnailKey, setActiveThumbnailKey] = useState<string | null>(
+    null,
+  );
   const [uploadedVideoId, setUploadedVideoId] = useState<string | null>(null);
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const wakeLockRef = useRef<WakeLockSentinel | null>(null);
 
   const [uploadProgress, setUploadProgress] = useState<MultipartUploadProgress>(
     {
@@ -62,6 +129,51 @@ export default function UploadStudio() {
     return () => URL.revokeObjectURL(previewUrl);
   }, [previewUrl]);
 
+  const releaseWakeLock = useCallback(async () => {
+    const sentinel = wakeLockRef.current;
+    wakeLockRef.current = null;
+    if (!sentinel) return;
+    try {
+      await sentinel.release();
+    } catch {
+      // Ignore wake lock release errors.
+    }
+  }, []);
+
+  const requestWakeLock = useCallback(async () => {
+    if (typeof navigator === "undefined" || !("wakeLock" in navigator)) return;
+    try {
+      if (wakeLockRef.current && !wakeLockRef.current.released) {
+        return;
+      }
+      wakeLockRef.current = await navigator.wakeLock.request("screen");
+    } catch {
+      // Unsupported browser or low-battery restriction; continue upload normally.
+    }
+  }, []);
+
+  // Re-acquire screen Wake Lock if creator switches back to this tab mid-upload.
+  useEffect(() => {
+    if (!isUploading) {
+      void releaseWakeLock();
+      return;
+    }
+
+    void requestWakeLock();
+
+    function handleVisibilityChange() {
+      if (document.visibilityState === "visible" && isUploading) {
+        void requestWakeLock();
+      }
+    }
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () => {
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      void releaseWakeLock();
+    };
+  }, [isUploading, requestWakeLock, releaseWakeLock]);
+
   // Release thumbnail preview URL.
   useEffect(() => {
     if (!thumbnailPreview) return;
@@ -70,10 +182,14 @@ export default function UploadStudio() {
   }, [thumbnailPreview]);
 
   function handleFile(selectedFile: File) {
+    const savedResume = readSavedResume(selectedFile);
+
     setError("");
     setThumbnailNotice("");
     setUploadedVideoId(null);
-    setUploadAttempted(false);
+    setHasFailedAttempt(false);
+    setActiveVideoId(savedResume?.videoId ?? null);
+    setActiveThumbnailKey(savedResume?.thumbnailStorageKey ?? null);
 
     activeVideoFileRef.current = selectedFile;
     customThumbnailRef.current = false;
@@ -169,8 +285,9 @@ export default function UploadStudio() {
   }
 
   function changeFile() {
-    if (isUploading) return;
+    if (isUploading || isAborting) return;
 
+    clearSavedResume(file);
     activeVideoFileRef.current = null;
     customThumbnailRef.current = false;
 
@@ -181,7 +298,9 @@ export default function UploadStudio() {
     removeThumbnail();
 
     setUploadedVideoId(null);
-    setUploadAttempted(false);
+    setActiveVideoId(null);
+    setActiveThumbnailKey(null);
+    setHasFailedAttempt(false);
 
     setUploadProgress({
       uploadedBytes: 0,
@@ -193,7 +312,36 @@ export default function UploadStudio() {
     setError("");
   }
 
-  // Start actual Backblaze B2 multipart upload.
+  async function cancelActiveUpload() {
+    if (!activeVideoId || isAborting) return;
+
+    setIsAborting(true);
+    abortControllerRef.current?.abort();
+
+    try {
+      await fetch(`/api/studio/upload/${activeVideoId}/abort`, {
+        method: "POST",
+        credentials: "same-origin",
+      });
+    } catch {
+      // Best-effort abort; stale-draft cleanup handles orphaned sessions cleanly.
+    } finally {
+      clearSavedResume(file);
+      setActiveVideoId(null);
+      setActiveThumbnailKey(null);
+      setHasFailedAttempt(false);
+      setIsUploading(false);
+      setIsAborting(false);
+      setError("");
+      setUploadProgress({
+        uploadedBytes: 0,
+        totalBytes: file?.size ?? 0,
+        percentage: 0,
+      });
+    }
+  }
+
+  // Start or resume Backblaze B2 multipart upload.
   async function startUpload() {
     if (!file) {
       setError("Please select a video first.");
@@ -210,31 +358,64 @@ export default function UploadStudio() {
       return;
     }
 
-    if (isUploading || uploadAttempted || uploadedVideoId) {
+    if (isUploading || uploadedVideoId || isAborting) {
       return;
     }
 
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
     setError("");
     setIsUploading(true);
-    setUploadAttempted(true);
+    setHasFailedAttempt(false);
+    setUploadStage("initializing");
 
-    setUploadProgress({
-      uploadedBytes: 0,
+    setUploadProgress((prev) => ({
+      uploadedBytes: activeVideoId ? prev.uploadedBytes : 0,
       totalBytes: file.size,
-      percentage: 0,
-    });
+      percentage: activeVideoId ? prev.percentage : 0,
+    }));
 
     try {
+      let currentVideoId = activeVideoId;
+      let currentThumbKey = activeThumbnailKey;
+
       const result = await uploadVideoMultipart(
         file,
         draft,
         (progress) => {
           setUploadProgress(progress);
         },
-        thumbnailFile,
+        {
+          thumbnailFile,
+          resumeVideoId: activeVideoId,
+          resumeThumbnailStorageKey: activeThumbnailKey,
+          signal: controller.signal,
+          onStageChange: setUploadStage,
+          onInitialized: (videoId) => {
+            currentVideoId = videoId;
+            setActiveVideoId(videoId);
+            writeSavedResume(file, {
+              videoId,
+              thumbnailStorageKey: currentThumbKey ?? undefined,
+            });
+          },
+          onThumbnailUploaded: (thumbnailStorageKey) => {
+            currentThumbKey = thumbnailStorageKey;
+            setActiveThumbnailKey(thumbnailStorageKey);
+            if (currentVideoId) {
+              writeSavedResume(file, {
+                videoId: currentVideoId,
+                thumbnailStorageKey,
+              });
+            }
+          },
+        },
       );
 
+      clearSavedResume(file);
       setUploadedVideoId(result.videoId);
+      setActiveVideoId(null);
       setError("");
 
       if (result.thumbnailWarning) {
@@ -245,12 +426,22 @@ export default function UploadStudio() {
       // Redirect to VEYRO homepage after successful upload
       router.replace("/");
     } catch (err) {
-      setError(
+      const message =
         err instanceof Error
           ? err.message
-          : "Video upload failed. Please check your connection.",
-      );
+          : "Network connection dropped while uploading. Tap Retry to resume.";
+
+      // If server reports expired/incompatible session, clear resume state so next Retry starts fresh.
+      if (/expired|older chunk size|no longer active|does not match/i.test(message)) {
+        clearSavedResume(file);
+        setActiveVideoId(null);
+        setActiveThumbnailKey(null);
+      }
+
+      setHasFailedAttempt(true);
+      setError(message);
     } finally {
+      abortControllerRef.current = null;
       setIsUploading(false);
     }
   }
@@ -388,11 +579,29 @@ export default function UploadStudio() {
                       {/* Real upload progress */}
                       {isUploading && (
                         <div className="space-y-3">
+                          {uploadStage === "paused_offline" && (
+                            <div
+                              role="status"
+                              className="flex items-center gap-2 rounded-lg border border-veyro-gold/30 bg-veyro-gold/10 p-3 text-xs text-veyro-gold"
+                            >
+                              <WifiOff size={16} className="shrink-0" />
+                              <span>
+                                No internet connection. Upload paused at{" "}
+                                {uploadProgress.percentage}% — it will resume
+                                automatically when you&apos;re back online.
+                              </span>
+                            </div>
+                          )}
+
                           <div className="flex justify-between text-sm">
                             <span className="text-gray-400">
-                              {uploadProgress.uploadedBytes === 0
-                                ? "Preparing secure upload..."
-                                : "Uploading video to B2..."}
+                              {uploadStage === "paused_offline"
+                                ? "Waiting for internet connection..."
+                                : uploadStage === "finalizing"
+                                  ? "Verifying and publishing video..."
+                                  : uploadProgress.uploadedBytes === 0
+                                    ? "Preparing secure upload..."
+                                    : "Uploading video chunks..."}
                             </span>
 
                             <span className="font-semibold text-[#FFA502]">
@@ -416,7 +625,7 @@ export default function UploadStudio() {
                           </p>
 
                           <p className="text-xs text-gray-500">
-                            Keep this page open until the upload completes.
+                            Keep this screen open until the upload completes.
                           </p>
                         </div>
                       )}
@@ -429,42 +638,62 @@ export default function UploadStudio() {
                         >
                           {error}
 
-                          {uploadAttempted && (
-                            <p className="mt-2 text-xs text-red-200/70">
-                              This attempt may have created a draft or upload
-                              session. Avoid starting another upload until the
-                              failed attempt has been checked.
+                          {activeVideoId && (
+                            <p className="mt-2 text-xs text-red-200/80">
+                              Uploaded chunks are saved. Tap Retry to resume
+                              from where your connection stopped.
                             </p>
                           )}
                         </div>
                       )}
 
-                      {/* Upload button */}
-                      <button
-                        type="button"
-                        onClick={startUpload}
-                        disabled={
-                          !file ||
-                          isUploading ||
-                          uploadAttempted ||
-                          !draft.audience
-                        }
-                        className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#FF4757] to-[#FFA502] px-6 py-3 font-bold text-white transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
-                      >
-                        {isUploading ? (
-                          <>
-                            <Loader2 size={18} className="animate-spin" />
-                            Uploading video...
-                          </>
-                        ) : uploadAttempted ? (
-                          "Upload attempt failed"
-                        ) : (
-                          <>
-                            <UploadCloud size={18} />
-                            Upload to VEYRO
-                          </>
+                      {/* Upload / Retry / Cancel controls */}
+                      <div className="flex flex-col gap-3 sm:flex-row">
+                        <button
+                          type="button"
+                          onClick={startUpload}
+                          disabled={
+                            !file ||
+                            isUploading ||
+                            isAborting ||
+                            !draft.audience
+                          }
+                          className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#FF4757] to-[#FFA502] px-6 py-3 font-bold text-white transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
+                        >
+                          {isUploading ? (
+                            <>
+                              <Loader2 size={18} className="animate-spin" />
+                              {uploadStage === "paused_offline"
+                                ? "Paused (offline)..."
+                                : "Uploading video..."}
+                            </>
+                          ) : hasFailedAttempt || activeVideoId ? (
+                            <>
+                              <RotateCcw size={18} />
+                              {activeVideoId
+                                ? `Retry & resume (${uploadProgress.percentage}%)`
+                                : "Retry upload"}
+                            </>
+                          ) : (
+                            <>
+                              <UploadCloud size={18} />
+                              Upload to VEYRO
+                            </>
+                          )}
+                        </button>
+
+                        {activeVideoId && (
+                          <button
+                            type="button"
+                            onClick={cancelActiveUpload}
+                            disabled={isAborting}
+                            className="flex items-center justify-center gap-2 rounded-xl border border-white/10 px-4 py-3 text-sm font-medium text-slate-300 transition hover:bg-white/5 disabled:opacity-40"
+                          >
+                            <XCircle size={16} />
+                            {isAborting ? "Cancelling..." : "Cancel upload"}
+                          </button>
                         )}
-                      </button>
+                      </div>
                     </div>
                   )}
                 </div>
