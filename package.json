@@ -11,7 +11,12 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "cors:show": "node scripts/apply-b2-cors.mjs --show",
+    "cors:plan:dev": "node scripts/apply-b2-cors.mjs dev",
+    "cors:apply:dev": "node scripts/apply-b2-cors.mjs dev --apply",
+    "cors:plan:prod": "node scripts/apply-b2-cors.mjs prod",
+    "cors:apply:prod": "node scripts/apply-b2-cors.mjs prod --apply"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1153.0",

@@ -16,7 +16,7 @@ This document details the configuration required for the Backblaze B2 bucket pow
 
 > [!IMPORTANT]
 > **Abort Incomplete Multipart Uploads Lifecycle Rule**
-> When users start a multipart upload that is cancelled, disconnected, or abandoned before completion, Backblaze B2 retains the uploaded 8 MB part chunks indefinitely unless an abort lifecycle rule is configured.
+> When users start a multipart upload that is cancelled, disconnected, or abandoned before completion, Backblaze B2 retains the uploaded 5 MB part chunks indefinitely unless an abort lifecycle rule is configured.
 
 ### Setting Up the Abort Rule in Backblaze B2:
 1. Navigate to **Backblaze B2 Cloud Storage** → **Buckets**.
@@ -27,6 +27,11 @@ This document details the configuration required for the Backblaze B2 bucket pow
 4. Save the lifecycle setting.
 
 This ensures all abandoned or broken multipart upload chunks are automatically purged within 24 hours, preventing phantom storage charges.
+
+### Stale Database Draft Cleanup (`cleanup_stale_upload_drafts`)
+- Multipart uploads use **5 MB** parts (B2's S3 API minimum) and can resume from B2 `ListParts` for up to 24 hours.
+- After 24 hours, `supabase/migrations/20261203000000_upload_abort_and_stale_draft_cleanup.sql` marks stale `draft` videos and untouched `initiated` upload sessions as `failed` / `aborted` (while skipping any draft updated within the last 24 hours and never modifying `ready` videos), freeing the 2 GB creator cap.
+- If `pg_cron` is enabled in Supabase (**Database → Extensions → `pg_cron`**), it schedules automatically at `03:00 UTC` daily; otherwise invoke `SELECT * FROM public.cleanup_stale_upload_drafts();` from the Supabase SQL Editor or via an external GitHub Actions cron calling a Supabase Edge Function.
 
 ### Purging Orphaned Thumbnails (`thumbnails/pending/`)
 Thumbnails are uploaded directly by the browser to `thumbnails/pending/<profileId>/<videoId>/<uuid>.<ext>`. Only after `/api/studio/upload/[videoId]/complete` verifies size (`<= 2 MB`) and MIME (`image/jpeg`, `image/png`, `image/webp`) is the object promoted to `thumbnails/<profileId>/<videoId>/<uuid>.<ext>` and attached to the video row.
@@ -42,38 +47,46 @@ This guarantees unverified/orphaned pending thumbnails expire automatically with
 
 ## 3. CORS Rules (Cross-Origin Resource Sharing)
 
-Direct client-side uploads (via presigned URLs in `multipart-upload.ts`) require the B2 bucket to return the `ETag` header to the browser.
+Do **not** edit bucket CORS rules manually in the Backblaze B2 dashboard. CORS configuration is version-controlled in `infra/b2-cors.dev.json` and `infra/b2-cors.prod.json`, and applied using `scripts/apply-b2-cors.mjs` (via the Backblaze B2 Native API `b2_list_buckets` and `b2_update_bucket`).
 
-In the Backblaze B2 Console, set the Bucket CORS rules:
+### Separate Buckets for Dev and Prod
+- **Dev** and **Prod** must always use **separate Backblaze B2 buckets** (e.g., `B2_BUCKET_NAME` / `B2_BUCKET_NAME_DEV` for development and `B2_BUCKET_NAME_PROD` for production).
+- Never add `http://localhost:3000` or wildcard `*` origins to `infra/b2-cors.prod.json`. `scripts/apply-b2-cors.mjs` validates origins strictly and refuses `--apply` on `prod` while `*` or `REPLACE-WITH-PRODUCTION-DOMAIN` is present.
 
-```json
-[
-  {
-    "corsRuleName": "VeyroWebClientUploads",
-    "allowedOrigins": [
-      "http://localhost:3000",
-      "https://*.veyro.in",
-      "https://veyro.in"
-    ],
-    "allowedOperations": [
-      "s3_put",
-      "s3_get",
-      "s3_head",
-      "s3_post"
-    ],
-    "allowedHeaders": [
-      "*"
-    ],
-    "exposeHeaders": [
-      "ETag"
-    ],
-    "maxAgeSeconds": 3600
-  }
-]
+### Why Each CORS Setting Is Needed
+- **`allowedOperations: ["s3_put", "s3_get", "s3_head"]`**: VEYRO uploads video chunks and thumbnails directly from the browser using presigned S3-compatible URLs (`@aws-sdk/client-s3`), not native `b2_upload_file` calls. B2 requires the `s3_*` operation names (`s3_put` for chunk/thumbnail PUTs, `s3_get` for media reads, `s3_head` for metadata checks).
+- **`allowedHeaders: ["*"]`**: Allows signed S3 request headers (`Content-Type`, `x-amz-*`, etc.) sent during browser `OPTIONS` preflight and `PUT` uploads.
+- **`exposeHeaders: ["ETag"]`**: Without exposing `ETag`, browser `XMLHttpRequest.getResponseHeader("ETag")` returns `null` after each chunk `PUT`, causing multipart upload completion to fail.
+- **`allowedOrigins` exact-origin matching**: B2 matches origins strictly by **scheme + hostname + port** with no trailing slash or path (e.g. `http://localhost:3000` does not match `https://localhost:3000`, `http://localhost:3000/`, or `http://127.0.0.1:3000`).
+- **`maxAgeSeconds: 3600`**: Caches preflight `OPTIONS` responses for 1 hour to reduce latency on slow mobile networks.
+
+### Managing CORS with `pnpm` Scripts
+```bash
+pnpm cors:show          # Read-only: print current bucket corsRules
+pnpm cors:plan:dev      # Dry-run diff against infra/b2-cors.dev.json
+pnpm cors:apply:dev     # Apply infra/b2-cors.dev.json to the dev bucket
+pnpm cors:plan:prod     # Dry-run diff against infra/b2-cors.prod.json
+pnpm cors:apply:prod    # Apply infra/b2-cors.prod.json to the prod bucket
 ```
 
-> [!WARNING]
-> Without `exposeHeaders: ["ETag"]`, client-side XMLHttpRequest will receive `null` for `getResponseHeader("ETag")`, causing multipart uploads to fail after the first chunk.
+### Application Key Permissions (Separate Admin/CORS Key)
+- Your runtime server upload key (`B2_KEY_ID` / `B2_APPLICATION_KEY`) should only need file capabilities (`listFiles`, `readFiles`, `writeFiles`, `deleteFiles`).
+- Reading and updating bucket CORS rules requires **`listBuckets`** (for `cors:show` and `cors:plan:*`) and **`writeBuckets`** (for `cors:apply:*`).
+- Create a dedicated, separate B2 Application Key for bucket CORS administration and provide it via `B2_CORS_KEY_ID` and `B2_CORS_APPLICATION_KEY` in `.env.local` (or CI secrets) when running `cors:*` scripts. Keep the runtime upload key least-privilege.
+
+### Temporarily Adding a Phone Tunnel Origin (Mobile Testing)
+When testing mobile uploads on a real phone via a tunnel (e.g., Cloudflare Tunnel or ngrok):
+1. Temporarily add the exact tunnel origin (scheme + host, no trailing slash, e.g. `"https://abc-123.trycloudflare.com"`) to `allowedOrigins` in `infra/b2-cors.dev.json`.
+2. Run `pnpm cors:plan:dev`, verify the diff, then run `pnpm cors:apply:dev`.
+3. Once mobile testing finishes, remove the temporary tunnel origin from `infra/b2-cors.dev.json` and re-run `pnpm cors:apply:dev` so you do not commit ephemeral URLs.
+
+### CORS Troubleshooting
+
+| Symptom | Likely Cause | Fix |
+| --- | --- | --- |
+| **403 on preflight (`OPTIONS`)** | Missing/wrong `allowedOrigins` (scheme, port, or `127.0.0.1` vs `localhost`), or key/presign signature mismatch before preflight | Check browser origin matches `infra/b2-cors.<env>.json` exact scheme + host + port; run `pnpm cors:plan:dev` & `pnpm cors:apply:dev`. |
+| **CORS error on `PUT`** | Missing `s3_put` in `allowedOperations`, or `allowedHeaders` missing `Content-Type` / `"*"`, or cached stale preflight | Ensure `allowedOperations` includes `"s3_put"` and `allowedHeaders` includes `"*"`; hard-reload browser after applying rules. |
+| **Parts upload (`200`), but `complete` fails** | `exposeHeaders` missing `"ETag"`, so `xhr.getResponseHeader("ETag")` is `null` in the browser | Verify `"ETag"` is in `exposeHeaders` via `pnpm cors:show`, apply rules, and retry after preflight cache (`maxAgeSeconds`) clears. |
 
 ---
 
