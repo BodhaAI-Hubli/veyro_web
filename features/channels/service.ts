@@ -1,4 +1,4 @@
-import { cacheLife } from "next/cache";
+import { cacheLife, cacheTag } from "next/cache";
 import { publicSupabase } from "@/lib/supabase/public";
 import { isUuid, type PublicVideoRow, type VideoQueryResult } from "@/features/videos";
 import {
@@ -30,6 +30,7 @@ export async function getChannelByHandle(
 
   const normalized = normalizeChannelHandle(handle);
   if (!normalized) return null;
+  cacheTag("public-videos", `channel-${normalized}`);
 
   const { data, error } = await publicSupabase
     .from("channels")
@@ -61,6 +62,7 @@ export async function getChannelVideos(
   if (!isUuid(normalizedId)) {
     return { videos: [], loadError: false };
   }
+  cacheTag("public-videos", `channel-videos-${normalizedId}`);
 
   const safeLimit = Math.max(1, Math.min(50, Math.floor(limit)));
 

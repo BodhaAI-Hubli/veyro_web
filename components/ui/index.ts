@@ -20,3 +20,4 @@ export {
   VideoGridSkeleton,
   type SkeletonProps,
 } from "./Skeleton";
+export { default as TimeAgo, type TimeAgoProps } from "./TimeAgo";

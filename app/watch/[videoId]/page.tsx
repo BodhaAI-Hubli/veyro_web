@@ -13,7 +13,6 @@ import WatchSkeleton from "@/components/watch/WatchSkeleton";
 import {
   formatUploadDate,
   getVideoChannel,
-  timeAgo,
 } from "@/features/videos";
 import {
   getPublicWatchMetadata,
@@ -90,7 +89,6 @@ async function WatchContent({ params }: WatchPageProps) {
     ? `/channel/${encodeURIComponent(channelHandle)}`
     : null;
   const uploadDate = formatUploadDate(video.created_at);
-  const relativeTime = timeAgo(video.created_at);
 
   return (
     <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
@@ -184,7 +182,7 @@ async function WatchContent({ params }: WatchPageProps) {
         <ExpandableDescription
           description={video.description}
           uploadDate={uploadDate}
-          relativeTime={relativeTime}
+          createdAt={video.created_at}
           category={video.category}
           language={video.language}
           tags={video.tags}

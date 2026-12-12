@@ -2,14 +2,19 @@ import { describe, expect, it } from "vitest";
 import {
   canWatchVideo,
   filterAndSortVideos,
+  formatCreatorProcessingError,
+  formatFixedUtcDate,
+  formatStorageBytes,
   formatUploadDate,
   formatViews,
   getVideoChannel,
+  getVideoStatusBadgeMeta,
   isUuid,
   matchesCategory,
   normalizeSearchQuery,
   timeAgo,
   toFeedVideo,
+  validateVideoMetadataInput,
 } from "./utils";
 import type { FeedVideo } from "./types";
 
@@ -22,14 +27,17 @@ describe("features/videos/utils", () => {
     expect(formatViews(2_300_000)).toBe("2.3M views");
   });
 
-  it("formats relative timestamps and handles invalid/empty values safely", () => {
+  it("formats relative timestamps deterministically with fixed nowMs", () => {
     const now = Date.parse("2026-12-01T12:00:00.000Z");
 
     expect(timeAgo("", now)).toBe("");
     expect(timeAgo("not-a-date", now)).toBe("");
+    expect(timeAgo("2026-12-01T11:45:00.000Z", Number.NaN)).toBe("");
     expect(timeAgo("2026-12-01T11:45:00.000Z", now)).toBe("15m ago");
     expect(timeAgo("2026-12-01T09:00:00.000Z", now)).toBe("3h ago");
     expect(timeAgo("2026-11-28T12:00:00.000Z", now)).toBe("3d ago");
+    expect(timeAgo("2026-10-01T12:00:00.000Z", now)).toBe("1 Oct 2026");
+    expect(formatFixedUtcDate("2026-12-12T00:05:00.000Z")).toBe("12 Dec 2026");
   });
 
   it("extracts channel metadata from array or object relations", () => {
@@ -183,5 +191,138 @@ describe("features/videos/utils", () => {
         "p1",
       ),
     ).toBe(true);
+  });
+
+  it("validates creator-editable video metadata strictly", () => {
+    const valid = validateVideoMetadataInput({
+      title: "  My Video Title  ",
+      description: "  Hello world  ",
+      category: "Technology",
+      language: "Kannada",
+      tags: [" tech ", "Tech", "veyro"],
+      audience: "not_made_for_kids",
+      visibility: "unlisted",
+      status: "ready",
+      view_count: 9999,
+    });
+
+    expect(valid).toEqual({
+      ok: true,
+      data: {
+        title: "My Video Title",
+        description: "Hello world",
+        category: "Technology",
+        language: "Kannada",
+        tags: ["tech", "veyro"],
+        audience: "not_made_for_kids",
+        visibility: "unlisted",
+      },
+    });
+
+    expect(
+      validateVideoMetadataInput({
+        title: "   ",
+        category: "Technology",
+        language: "Kannada",
+        audience: "not_made_for_kids",
+        visibility: "public",
+      }).ok,
+    ).toBe(false);
+
+    expect(
+      validateVideoMetadataInput({
+        title: "A".repeat(101),
+        category: "Technology",
+        language: "Kannada",
+        audience: "not_made_for_kids",
+        visibility: "public",
+      }).ok,
+    ).toBe(false);
+
+    expect(
+      validateVideoMetadataInput({
+        title: "Valid",
+        category: "Technology",
+        language: "Kannada",
+        audience: "not_made_for_kids",
+        visibility: "deleted",
+      }).ok,
+    ).toBe(false);
+
+    expect(
+      validateVideoMetadataInput({
+        title: "Valid",
+        category: "Technology",
+        language: "Kannada",
+        audience: "not_made_for_kids",
+        visibility: "public",
+        tags: Array.from({ length: 31 }, (_, idx) => `tag-${idx}`),
+      }).ok,
+    ).toBe(false);
+
+    const emptyDesc = validateVideoMetadataInput({
+      title: "Empty Desc",
+      description: "",
+      category: "Technology",
+      language: "Kannada",
+      audience: "not_made_for_kids",
+      visibility: "public",
+    });
+    expect(emptyDesc).toEqual({
+      ok: true,
+      data: {
+        title: "Empty Desc",
+        description: "",
+        category: "Technology",
+        language: "Kannada",
+        tags: [],
+        audience: "not_made_for_kids",
+        visibility: "public",
+      },
+    });
+
+    const whitespaceDesc = validateVideoMetadataInput({
+      title: "Whitespace Desc",
+      description: "   \n\t  ",
+      category: "Technology",
+      language: "Kannada",
+      audience: "not_made_for_kids",
+      visibility: "private",
+    });
+    expect(whitespaceDesc).toEqual({
+      ok: true,
+      data: {
+        title: "Whitespace Desc",
+        description: "",
+        category: "Technology",
+        language: "Kannada",
+        tags: [],
+        audience: "not_made_for_kids",
+        visibility: "private",
+      },
+    });
+  });
+
+  it("returns friendly status metadata and sanitizes processing errors", () => {
+    expect(getVideoStatusBadgeMeta("ready").label).toBe("Ready");
+    expect(getVideoStatusBadgeMeta("failed").tone).toBe("danger");
+
+    expect(
+      formatCreatorProcessingError("File exceeded 100 MB budget limit"),
+    ).toContain("100 MB");
+    expect(
+      formatCreatorProcessingError(
+        "PGRST116 select * from videos at https://internal.supabase.co/error",
+      ),
+    ).not.toContain("supabase.co");
+    expect(
+      formatCreatorProcessingError("Uploaded video duration exceeds limit."),
+    ).toBe("Uploaded video duration exceeds limit.");
+  });
+
+  it("formats storage bytes accurately", () => {
+    expect(formatStorageBytes(0)).toBe("0 MB");
+    expect(formatStorageBytes(50 * 1024 * 1024)).toBe("50.0 MB");
+    expect(formatStorageBytes(2 * 1024 * 1024 * 1024)).toBe("2.00 GB");
   });
 });

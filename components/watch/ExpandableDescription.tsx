@@ -1,11 +1,13 @@
 "use client";
 
 import { useState } from "react";
+import { TimeAgo } from "@/components/ui";
+import { formatFixedUtcDate } from "@/features/videos";
 
 interface ExpandableDescriptionProps {
   description: string | null;
   uploadDate: string;
-  relativeTime: string;
+  createdAt: string | null | undefined;
   category: string | null;
   language: string | null;
   tags: string[] | null;
@@ -16,7 +18,7 @@ const PREVIEW_CHAR_LIMIT = 180;
 export default function ExpandableDescription({
   description,
   uploadDate,
-  relativeTime,
+  createdAt,
   category,
   language,
   tags,
@@ -27,6 +29,7 @@ export default function ExpandableDescription({
   const isLong =
     trimmed.length > PREVIEW_CHAR_LIMIT || trimmed.split("\n").length > 3;
   const visibleTags = (tags ?? []).filter(Boolean);
+  const hasRelativeDate = Boolean(formatFixedUtcDate(createdAt));
 
   return (
     <section
@@ -35,8 +38,10 @@ export default function ExpandableDescription({
     >
       <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-veyro-secondary">
         {uploadDate && <span>Uploaded {uploadDate}</span>}
-        {relativeTime && (
-          <span className="text-veyro-muted">({relativeTime})</span>
+        {hasRelativeDate && (
+          <span className="text-veyro-muted">
+            (<TimeAgo dateTime={createdAt} />)
+          </span>
         )}
         {category && (
           <span className="rounded-pill border border-white/10 bg-veyro-bg/60 px-2.5 py-0.5 text-[11px] text-white">

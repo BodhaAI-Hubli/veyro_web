@@ -1,4 +1,4 @@
-import type { ChannelSummary } from "@/features/channels/types";
+import type { Channel, ChannelSummary } from "@/features/channels/types";
 
 export type VideoStatus = "draft" | "uploaded" | "processing" | "ready" | "failed";
 
@@ -11,7 +11,7 @@ export interface VideoRecord {
   profile_id: string;
   channel_id: string;
   title: string;
-  description: string | null;
+  description: string;
   category: string | null;
   language: string | null;
   tags: string[] | null;
@@ -97,3 +97,106 @@ export interface SearchVideosOptions {
 }
 
 export type VideoSortOption = "latest" | "popular";
+
+export interface CreatorVideoRow {
+  id: string;
+  profile_id: string;
+  channel_id: string;
+  title: string;
+  description: string;
+  category: string | null;
+  language: string | null;
+  tags: string[] | null;
+  audience: VideoAudience;
+  visibility: VideoVisibility;
+  status: VideoStatus;
+  processing_error: string | null;
+  thumbnail_url: string | null;
+  thumbnail_storage_key: string | null;
+  file_size_bytes: number | null;
+  view_count: number | null;
+  created_at: string;
+  updated_at: string | null;
+  channels?: FeedChannel | FeedChannel[] | null;
+}
+
+export interface CreatorVideoItem {
+  id: string;
+  profile_id: string;
+  channel_id: string;
+  title: string;
+  description: string;
+  category: string | null;
+  language: string | null;
+  tags: string[];
+  audience: VideoAudience;
+  visibility: VideoVisibility;
+  status: VideoStatus;
+  processing_error: string | null;
+  thumbnail_url: string | null;
+  file_size_bytes: number;
+  view_count: number;
+  created_at: string;
+  updated_at: string | null;
+  channel_name: string | null;
+  channel_handle: string | null;
+}
+
+export interface CreatorVideosStatusCounts {
+  total: number;
+  draft: number;
+  uploaded: number;
+  processing: number;
+  ready: number;
+  failed: number;
+}
+
+export interface CreatorVideosResult {
+  status: "ok" | "unauthenticated" | "no_channel" | "error";
+  channel: Channel | null;
+  videos: CreatorVideoItem[];
+  totalCount: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+  usedBytes: number;
+  quotaBytes: number;
+  statusCounts: CreatorVideosStatusCounts;
+}
+
+export type GetCreatorVideoByIdResult =
+  | { status: "ok"; video: CreatorVideoItem }
+  | { status: "unauthenticated" | "not_found" | "error" };
+
+export interface UpdateVideoDetailsInput {
+  title: string;
+  description: string;
+  category: string;
+  language: string;
+  tags: string[];
+  audience: VideoAudience;
+  visibility: VideoVisibility;
+}
+
+export type UpdateVideoDetailsResult =
+  | { status: "ok"; video: CreatorVideoItem }
+  | {
+      status: "unauthenticated" | "not_found" | "validation_error" | "error";
+      message: string;
+    };
+
+export type DeleteVideoResult =
+  | { status: "ok"; videoId: string }
+  | {
+      status: "unauthenticated" | "not_found" | "error";
+      message: string;
+    };
+
+export type VideoStatusTone = "muted" | "info" | "warning" | "success" | "danger";
+
+export interface VideoStatusBadgeMeta {
+  status: VideoStatus;
+  label: string;
+  description: string;
+  tone: VideoStatusTone;
+}

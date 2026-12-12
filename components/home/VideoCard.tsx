@@ -1,11 +1,11 @@
 import Image from "next/image";
 import Link from "next/link";
 import { Play } from "lucide-react";
-import { Avatar } from "@/components/ui";
+import { Avatar, TimeAgo } from "@/components/ui";
 import {
+  formatFixedUtcDate,
   formatViews,
   getVideoChannel,
-  timeAgo,
   type FeedChannel,
   type FeedVideo,
 } from "@/features/videos";
@@ -18,7 +18,7 @@ export default function VideoCard({ video }: { video: FeedVideo }) {
     ? `/channel/${encodeURIComponent(channel.handle)}`
     : null;
   const channelName = channel?.channel_name ?? "VEYRO Creator";
-  const publishedAgo = timeAgo(video.created_at);
+  const hasPublishedDate = Boolean(formatFixedUtcDate(video.created_at));
 
   return (
     <article className="group min-w-0">
@@ -112,7 +112,12 @@ export default function VideoCard({ video }: { video: FeedVideo }) {
 
           <p className="mt-1 text-xs text-veyro-muted">
             {formatViews(video.view_count)}
-            {publishedAgo ? ` · ${publishedAgo}` : ""}
+            {hasPublishedDate && (
+              <>
+                {" · "}
+                <TimeAgo dateTime={video.created_at} />
+              </>
+            )}
           </p>
 
           {video.language && (

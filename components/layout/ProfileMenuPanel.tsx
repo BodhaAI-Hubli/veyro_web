@@ -8,6 +8,7 @@ import {
   Settings,
   LogOut,
   Plus,
+  Video,
   X,
   Download,
 } from "lucide-react";
@@ -21,6 +22,18 @@ type MenuLink = {
 };
 
 const creatorLinks: MenuLink[] = [
+  {
+    label: "Creator Studio",
+    href: "/studio",
+    icon: Clapperboard,
+    description: "Channel overview, storage & drafts",
+  },
+  {
+    label: "Your videos",
+    href: "/studio/videos",
+    icon: Video,
+    description: "Edit details, visibility & delete",
+  },
   {
     label: "Upload video",
     href: "/studio/upload",

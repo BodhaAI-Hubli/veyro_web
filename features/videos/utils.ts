@@ -1,4 +1,33 @@
-import type { FeedChannel, FeedVideo, PublicVideoRow, VideoSortOption } from "./types";
+import type {
+  FeedChannel,
+  FeedVideo,
+  PublicVideoRow,
+  UpdateVideoDetailsInput,
+  VideoAudience,
+  VideoSortOption,
+  VideoStatus,
+  VideoStatusBadgeMeta,
+  VideoVisibility,
+} from "./types";
+
+export const CREATOR_STORAGE_CAP_BYTES = 2 * 1024 * 1024 * 1024;
+const MAX_VIDEO_TITLE_LENGTH = 100;
+const MAX_VIDEO_DESCRIPTION_LENGTH = 5000;
+const MAX_VIDEO_CATEGORY_LENGTH = 100;
+const MAX_VIDEO_LANGUAGE_LENGTH = 50;
+const MAX_VIDEO_TAGS = 30;
+const MAX_VIDEO_TAG_LENGTH = 50;
+
+const VALID_AUDIENCES: ReadonlySet<VideoAudience> = new Set([
+  "made_for_kids",
+  "not_made_for_kids",
+]);
+
+const VALID_VISIBILITIES: ReadonlySet<VideoVisibility> = new Set([
+  "private",
+  "unlisted",
+  "public",
+]);
 
 /** Convert a Supabase public feed row into a normalized FeedVideo item. */
 export function toFeedVideo(row: PublicVideoRow): FeedVideo {
@@ -37,12 +66,46 @@ export function formatViews(value: number | null | undefined): string {
   return `${views} views`;
 }
 
+const UTC_MONTH_SHORT = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+] as const;
+
+/**
+ * Format an ISO timestamp into a deterministic, locale-independent UTC date
+ * (e.g. "12 Dec 2026") for SSR and prerendered shells.
+ */
+export function formatFixedUtcDate(value: string | null | undefined): string {
+  if (!value) return "";
+
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return "";
+
+  const day = date.getUTCDate();
+  const month = UTC_MONTH_SHORT[date.getUTCMonth()];
+  const year = date.getUTCFullYear();
+  return `${day} ${month} ${year}`;
+}
+
 /** Format an ISO timestamp as a relative time string (e.g. 3h ago). */
-export function timeAgo(value: string | null | undefined, nowMs = Date.now()): string {
+export function timeAgo(
+  value: string | null | undefined,
+  nowMs: number,
+): string {
   if (!value) return "";
 
   const timestamp = new Date(value).getTime();
-  if (!Number.isFinite(timestamp)) return "";
+  if (!Number.isFinite(timestamp) || !Number.isFinite(nowMs)) return "";
 
   const minutes = Math.max(0, Math.floor((nowMs - timestamp) / 60_000));
   if (minutes < 60) return `${minutes}m ago`;
@@ -53,11 +116,7 @@ export function timeAgo(value: string | null | undefined, nowMs = Date.now()): s
   const days = Math.floor(hours / 24);
   if (days < 30) return `${days}d ago`;
 
-  return new Date(value).toLocaleDateString("en-IN", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
+  return formatFixedUtcDate(value);
 }
 
 /** Check whether a video matches a selected discovery category chip. */
@@ -166,4 +225,225 @@ export function formatUploadDate(value: string | null | undefined): string {
 /** Normalize search input by collapsing repeated whitespace. */
 export function normalizeSearchQuery(rawQuery: string): string {
   return rawQuery.trim().replace(/\s+/g, " ");
+}
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/**
+ * Validate creator-editable video metadata using the same bounds enforced on
+ * upload initialization. Ignores or blocks server-managed fields.
+ */
+export function validateVideoMetadataInput(
+  raw: unknown,
+):
+  | { ok: true; data: UpdateVideoDetailsInput }
+  | { ok: false; message: string } {
+  if (!isPlainRecord(raw)) {
+    return { ok: false, message: "Invalid request payload." };
+  }
+
+  const title = typeof raw.title === "string" ? raw.title.trim() : "";
+  if (title.length < 1 || title.length > MAX_VIDEO_TITLE_LENGTH) {
+    return {
+      ok: false,
+      message: `Title must be between 1 and ${MAX_VIDEO_TITLE_LENGTH} characters.`,
+    };
+  }
+
+  const descriptionRaw =
+    typeof raw.description === "string"
+      ? raw.description.trim()
+      : raw.description === null || raw.description === undefined
+        ? ""
+        : null;
+  if (descriptionRaw === null || descriptionRaw.length > MAX_VIDEO_DESCRIPTION_LENGTH) {
+    return {
+      ok: false,
+      message: `Description must be ${MAX_VIDEO_DESCRIPTION_LENGTH} characters or less.`,
+    };
+  }
+
+  const category = typeof raw.category === "string" ? raw.category.trim() : "";
+  if (category.length < 1 || category.length > MAX_VIDEO_CATEGORY_LENGTH) {
+    return {
+      ok: false,
+      message: `Category must be between 1 and ${MAX_VIDEO_CATEGORY_LENGTH} characters.`,
+    };
+  }
+
+  const language = typeof raw.language === "string" ? raw.language.trim() : "";
+  if (language.length < 1 || language.length > MAX_VIDEO_LANGUAGE_LENGTH) {
+    return {
+      ok: false,
+      message: `Language must be between 1 and ${MAX_VIDEO_LANGUAGE_LENGTH} characters.`,
+    };
+  }
+
+  const audience =
+    typeof raw.audience === "string" &&
+    VALID_AUDIENCES.has(raw.audience as VideoAudience)
+      ? (raw.audience as VideoAudience)
+      : null;
+  if (!audience) {
+    return { ok: false, message: "Please select a valid audience setting." };
+  }
+
+  const visibility =
+    typeof raw.visibility === "string" &&
+    VALID_VISIBILITIES.has(raw.visibility as VideoVisibility)
+      ? (raw.visibility as VideoVisibility)
+      : null;
+  if (!visibility) {
+    return { ok: false, message: "Please select a valid visibility setting." };
+  }
+
+  if (raw.tags !== undefined && raw.tags !== null && !Array.isArray(raw.tags)) {
+    return { ok: false, message: "Tags must be a list of strings." };
+  }
+
+  const rawTags = Array.isArray(raw.tags) ? raw.tags : [];
+  const tags: string[] = [];
+  const seenTags = new Set<string>();
+
+  for (const item of rawTags) {
+    if (typeof item !== "string") {
+      return { ok: false, message: "Each tag must be text." };
+    }
+    const trimmed = item.trim();
+    if (!trimmed) continue;
+    if (trimmed.length > MAX_VIDEO_TAG_LENGTH) {
+      return {
+        ok: false,
+        message: `Each tag must be ${MAX_VIDEO_TAG_LENGTH} characters or less.`,
+      };
+    }
+    const dedupeKey = trimmed.toLowerCase();
+    if (!seenTags.has(dedupeKey)) {
+      seenTags.add(dedupeKey);
+      tags.push(trimmed);
+    }
+    if (tags.length > MAX_VIDEO_TAGS) {
+      return {
+        ok: false,
+        message: `You can add up to ${MAX_VIDEO_TAGS} tags.`,
+      };
+    }
+  }
+
+  return {
+    ok: true,
+    data: {
+      title,
+      description: descriptionRaw,
+      category,
+      language,
+      tags,
+      audience,
+      visibility,
+    },
+  };
+}
+
+const STATUS_BADGE_META: Record<VideoStatus, VideoStatusBadgeMeta> = {
+  draft: {
+    status: "draft",
+    label: "Draft",
+    description: "Upload started or awaiting file completion.",
+    tone: "muted",
+  },
+  uploaded: {
+    status: "uploaded",
+    label: "Uploaded",
+    description: "File received; awaiting final verification.",
+    tone: "info",
+  },
+  processing: {
+    status: "processing",
+    label: "Processing",
+    description: "Finalizing video details.",
+    tone: "warning",
+  },
+  ready: {
+    status: "ready",
+    label: "Ready",
+    description: "Published according to its visibility setting.",
+    tone: "success",
+  },
+  failed: {
+    status: "failed",
+    label: "Failed",
+    description: "Upload could not be completed. Delete this draft to free space.",
+    tone: "danger",
+  },
+};
+
+export function getVideoStatusBadgeMeta(
+  status: VideoStatus | string,
+): VideoStatusBadgeMeta {
+  if (status in STATUS_BADGE_META) {
+    return STATUS_BADGE_META[status as VideoStatus];
+  }
+  return {
+    status: "draft",
+    label: "Draft",
+    description: "Upload status pending.",
+    tone: "muted",
+  };
+}
+
+/**
+ * Convert raw processing_error values into safe, creator-facing explanations
+ * without exposing stack traces, SQL errors, paths, or bucket internals.
+ */
+export function formatCreatorProcessingError(
+  rawError: string | null | undefined,
+): string {
+  const normalized = rawError?.trim();
+  if (!normalized) {
+    return "The upload did not complete. Delete this draft to free space and upload your MP4 again.";
+  }
+
+  const lower = normalized.toLowerCase();
+
+  if (lower.includes("100 mb") || lower.includes("size") || lower.includes("quota")) {
+    return "The video file exceeded the 100 MB upload limit or your 2 GB storage cap.";
+  }
+
+  if (lower.includes("mime") || lower.includes("mp4") || lower.includes("content-type")) {
+    return "The uploaded file did not pass the MP4 (H.264) format check.";
+  }
+
+  if (lower.includes("abort") || lower.includes("cancel")) {
+    return "This upload was cancelled before it finished.";
+  }
+
+  if (lower.includes("stale") || lower.includes("expired") || lower.includes("24")) {
+    return "The upload session expired after 24 hours without completion.";
+  }
+
+  const leaksInternals =
+    /(pgrst|postgres|sql|select |update |insert |delete |http:\/\/|https:\/\/|e:\\|\/var\/|nosuch|s3|b2_|error:|stack|\{|\})/i.test(
+      normalized,
+    );
+
+  if (leaksInternals || normalized.length > 180) {
+    return "File verification failed in storage. Please delete this draft and re-upload an MP4 under 100 MB.";
+  }
+
+  return normalized;
+}
+
+/** Format byte counts cleanly for Studio storage quota indicators. */
+export function formatStorageBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) {
+    return "0 MB";
+  }
+  const mb = bytes / (1024 * 1024);
+  if (mb < 1024) {
+    return `${mb >= 100 ? Math.round(mb) : mb.toFixed(1)} MB`;
+  }
+  const gb = bytes / (1024 * 1024 * 1024);
+  return `${gb.toFixed(2)} GB`;
 }

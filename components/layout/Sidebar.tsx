@@ -30,12 +30,12 @@ const mainItems: NavItem[] = [
 
 const accountItems: NavItem[] = [
   { label: "Your account", href: "/profile", icon: CircleUserRound },
-  { label: "Your videos", comingSoon: true, icon: Video },
+  { label: "Your videos", href: "/studio/videos", icon: Video },
 ];
 
 const creatorItems: NavItem[] = [
   { label: "Upload video", href: "/studio/upload", icon: Upload },
-  { label: "Creator Studio", comingSoon: true, icon: Video },
+  { label: "Creator Studio", href: "/studio", icon: Video },
 ];
 
 function SectionHeading({

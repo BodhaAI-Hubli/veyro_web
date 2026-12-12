@@ -1,3 +1,4 @@
+import { revalidatePath, revalidateTag } from "next/cache";
 import { NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
 
@@ -28,17 +29,34 @@ const UUID_PATTERN =
 
 const PART_SIZE = MULTIPART_PART_SIZE;
 
-function deriveThumbnailUrl(thumbnailStorageKey: string): string | null {
-  const baseUrl = process.env.NEXT_PUBLIC_MEDIA_BASE_URL?.trim();
-  if (!baseUrl) return null;
+async function persistThumbnailStorageKey(
+  supabase: Awaited<ReturnType<typeof createServerSupabaseClient>>,
+  profileId: string,
+  videoId: string,
+  destinationKey: string,
+) {
+  const { error: rpcError } = await supabase.rpc("set_video_thumbnail", {
+    p_video_id: videoId,
+    p_thumbnail_storage_key: destinationKey,
+  });
 
-  try {
-    const parsed = new URL(baseUrl);
-    const normalizedBase = parsed.toString().replace(/\/+$/, "");
-    return `${normalizedBase}/${thumbnailStorageKey}`;
-  } catch {
+  if (!rpcError) {
     return null;
   }
+
+  // Allow code deployment before migration 20261212000000 is applied:
+  // fall back to direct column update of thumbnail_storage_key only (never thumbnail_url).
+  if (rpcError.code === "PGRST202" || rpcError.code === "42883") {
+    const { error: fallbackError } = await supabase
+      .from("videos")
+      .update({ thumbnail_storage_key: destinationKey })
+      .eq("id", videoId)
+      .eq("profile_id", profileId);
+
+    return fallbackError;
+  }
+
+  return rpcError;
 }
 
 async function attachVerifiedThumbnail(
@@ -89,16 +107,12 @@ async function attachVerifiedThumbnail(
 
     await promoteThumbnailObject(pendingKey, destinationKey);
 
-    const derivedUrl = deriveThumbnailUrl(destinationKey);
-
-    const { error: updateError } = await supabase
-      .from("videos")
-      .update({
-        thumbnail_storage_key: destinationKey,
-        ...(derivedUrl ? { thumbnail_url: derivedUrl } : {}),
-      })
-      .eq("id", videoId)
-      .eq("profile_id", profileId);
+    const updateError = await persistThumbnailStorageKey(
+      supabase,
+      profileId,
+      videoId,
+      destinationKey,
+    );
 
     if (updateError) {
       console.warn("[VEYRO] Could not persist video thumbnail:", {
@@ -409,6 +423,15 @@ export async function POST(request: Request, { params }: RouteContext) {
     }
 
     const updatedVideo = transition[0];
+
+    try {
+      revalidateTag("public-videos", { expire: 0 });
+      revalidatePath("/");
+      revalidatePath("/studio");
+      revalidatePath("/studio/videos");
+    } catch {
+      // Cache revalidation errors are non-fatal for finalized uploads.
+    }
 
     console.info("[VEYRO] Video upload successfully finalized:", {
       videoId,

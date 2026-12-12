@@ -141,3 +141,12 @@ wrangler login
    - Verify the upload progresses past `0%` using 5 MB chunks and completes as `Ready`.
    - Confirm in remote browser DevTools / logs that upload `PUT` requests hit your `B2_PROXY_BASE_URL` hostname and **never** connect to `*.backblazeb2.com`.
 4. When done testing, remove the temporary tunnel origin from `ALLOWED_ORIGINS` and re-run `wrangler deploy`.
+
+---
+
+## 6. TODO: B2 Orphan Reconciliation (Scheduled Cleanup)
+
+Because `DELETE /api/studio/videos/[videoId]` removes the Supabase `videos` row via `delete_creator_video` **before** running best-effort B2 `DeleteObject` cleanup (so a transient B2 failure never breaks or leaves a broken DB row behind), a failed `DeleteObject` call can leave an unreferenced MP4 (`videos/<profileId>/<uuid>`) or thumbnail (`thumbnails/<profileId>/<videoId>/...`) behind in Backblaze B2.
+
+- **Cost risk:** Under our ~Rs 2,000/month MVP budget, orphaned 100 MB video objects still consume paid B2 storage and are no longer tracked in the creator's 2 GB DB quota (`videos.file_size_bytes`).
+- **Planned future job (not yet built):** Add a scheduled reconciliation script (run weekly/daily via GitHub Actions or admin CLI using `B2_KEY_ID` + `SUPABASE_SERVICE_ROLE_KEY` in CI secrets only) that lists keys under `videos/` and `thumbnails/` (older than e.g. 24 hours so active uploads aren't touched), checks whether each `storage_key` / `thumbnail_storage_key` exists in Supabase `public.videos`, and deletes unmatched orphaned objects from B2.

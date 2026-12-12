@@ -33,6 +33,7 @@ const {
 
 vi.mock("next/cache", () => ({
   cacheLife: vi.fn(),
+  cacheTag: vi.fn(),
 }));
 
 vi.mock("@/lib/supabase/public", () => ({

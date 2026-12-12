@@ -60,6 +60,9 @@ const {
 
 vi.mock("next/cache", () => ({
   cacheLife: vi.fn(),
+  cacheTag: vi.fn(),
+  revalidateTag: vi.fn(),
+  revalidatePath: vi.fn(),
 }));
 
 vi.mock("@clerk/nextjs/server", () => ({

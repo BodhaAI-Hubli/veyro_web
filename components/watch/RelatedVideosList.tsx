@@ -1,11 +1,11 @@
 import Image from "next/image";
 import Link from "next/link";
 import { Play } from "lucide-react";
-import { EmptyState } from "@/components/ui";
+import { EmptyState, TimeAgo } from "@/components/ui";
 import {
+  formatFixedUtcDate,
   formatViews,
   getVideoChannel,
-  timeAgo,
   type FeedVideo,
 } from "@/features/videos";
 
@@ -31,7 +31,9 @@ export default function RelatedVideosList({
             const channelHref = channel?.handle
               ? `/channel/${encodeURIComponent(channel.handle)}`
               : null;
-            const publishedAgo = timeAgo(video.created_at);
+            const hasPublishedDate = Boolean(
+              formatFixedUtcDate(video.created_at),
+            );
 
             return (
               <article
@@ -89,7 +91,12 @@ export default function RelatedVideosList({
 
                   <p className="mt-1 text-xs text-veyro-muted">
                     {formatViews(video.view_count)}
-                    {publishedAgo ? ` · ${publishedAgo}` : ""}
+                    {hasPublishedDate && (
+                      <>
+                        {" · "}
+                        <TimeAgo dateTime={video.created_at} />
+                      </>
+                    )}
                   </p>
                 </div>
               </article>

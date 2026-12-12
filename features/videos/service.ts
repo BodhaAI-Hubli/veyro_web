@@ -1,22 +1,32 @@
-import { cacheLife } from "next/cache";
+import { cacheLife, cacheTag, revalidatePath, revalidateTag } from "next/cache";
 import { auth } from "@clerk/nextjs/server";
+import type { Channel } from "@/features/channels/types";
 import { publicSupabase } from "@/lib/supabase/public";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import type {
+  CreatorVideoItem,
+  CreatorVideoRow,
+  CreatorVideosResult,
+  CreatorVideosStatusCounts,
+  DeleteVideoResult,
   FeedVideo,
+  GetCreatorVideoByIdResult,
   GetVideoByIdResult,
   PublicVideoRow,
   SearchVideosOptions,
+  UpdateVideoDetailsResult,
   VideoQueryResult,
   WatchVideoData,
   WatchVideoMetadata,
   WatchVideoRow,
 } from "./types";
 import {
+  CREATOR_STORAGE_CAP_BYTES,
   canWatchVideo,
   isUuid,
   normalizeSearchQuery,
   toFeedVideo,
+  validateVideoMetadataInput,
 } from "./utils";
 
 export const PUBLIC_VIDEO_FEED_SELECT =
@@ -136,6 +146,7 @@ async function fetchPublicFeed(
 export async function getPublicVideos(limit = 12): Promise<VideoQueryResult> {
   "use cache";
   cacheLife("minutes");
+  cacheTag("public-videos");
 
   return fetchPublicFeed(limit);
 }
@@ -150,6 +161,7 @@ export async function searchVideos(
 ): Promise<VideoQueryResult> {
   "use cache";
   cacheLife("minutes");
+  cacheTag("public-videos");
 
   const query = normalizeSearchQuery(rawQuery);
   const limit = options.limit ?? 20;
@@ -174,6 +186,7 @@ export async function getPublicWatchMetadata(
   if (!isUuid(normalizedId)) {
     return null;
   }
+  cacheTag("public-videos", `video-${normalizedId}`);
 
   const { data, error } = await publicSupabase
     .from("videos")
@@ -306,4 +319,508 @@ export async function getVideoById(
     video: watchVideo,
     relatedVideos,
   };
+}
+
+const CREATOR_VIDEO_SELECT =
+  "id, profile_id, channel_id, title, description, category, language, tags, audience, visibility, status, processing_error, thumbnail_url, thumbnail_storage_key, file_size_bytes, view_count, created_at, updated_at, channels(channel_name, handle, avatar_url)";
+
+const EMPTY_STATUS_COUNTS: CreatorVideosStatusCounts = {
+  total: 0,
+  draft: 0,
+  uploaded: 0,
+  processing: 0,
+  ready: 0,
+  failed: 0,
+};
+
+export function revalidateVideoCaches(options: {
+  videoId?: string | null;
+  channelId?: string | null;
+  channelHandle?: string | null;
+}): void {
+  revalidateTag("public-videos", { expire: 0 });
+  if (options.videoId) {
+    revalidateTag(`video-${options.videoId}`, { expire: 0 });
+    revalidatePath(`/watch/${options.videoId}`);
+    revalidatePath(`/studio/videos/${options.videoId}/edit`);
+  }
+  if (options.channelId) {
+    revalidateTag(`channel-videos-${options.channelId}`, { expire: 0 });
+  }
+  if (options.channelHandle) {
+    revalidateTag(`channel-${options.channelHandle}`, { expire: 0 });
+    revalidatePath(`/channel/${options.channelHandle}`);
+  }
+  revalidatePath("/");
+  revalidatePath("/search");
+  revalidatePath("/studio");
+  revalidatePath("/studio/videos");
+}
+
+function extractChannelFields(
+  channels:
+    | { channel_name?: string | null; handle?: string | null }
+    | Array<{ channel_name?: string | null; handle?: string | null }>
+    | null
+    | undefined,
+): { channel_name: string | null; handle: string | null } {
+  const first = Array.isArray(channels) ? channels[0] : channels;
+  return {
+    channel_name: first?.channel_name ?? null,
+    handle: first?.handle ?? null,
+  };
+}
+
+async function hydrateCreatorVideo(row: CreatorVideoRow): Promise<CreatorVideoItem> {
+  const channel = extractChannelFields(row.channels);
+  return {
+    id: row.id,
+    profile_id: row.profile_id,
+    channel_id: row.channel_id,
+    title: row.title,
+    description: typeof row.description === "string" ? row.description : "",
+    category: row.category ?? null,
+    language: row.language ?? null,
+    tags: Array.isArray(row.tags) ? row.tags : [],
+    audience: row.audience,
+    visibility: row.visibility,
+    status: row.status,
+    processing_error: row.processing_error ?? null,
+    thumbnail_url: await resolvePublicThumbnailUrl(row),
+    file_size_bytes:
+      typeof row.file_size_bytes === "number" && Number.isFinite(row.file_size_bytes)
+        ? Math.max(0, row.file_size_bytes)
+        : 0,
+    view_count:
+      typeof row.view_count === "number" && Number.isFinite(row.view_count)
+        ? Math.max(0, row.view_count)
+        : 0,
+    created_at: row.created_at,
+    updated_at: row.updated_at ?? null,
+    channel_name: channel.channel_name,
+    channel_handle: channel.handle,
+  };
+}
+
+type CreatorContextResult =
+  | {
+      status: "ok";
+      supabase: Awaited<ReturnType<typeof createServerSupabaseClient>>;
+      profileId: string;
+      channel: Channel | null;
+    }
+  | { status: "unauthenticated" | "no_channel" | "error" };
+
+async function getAuthenticatedCreatorContext(): Promise<CreatorContextResult> {
+  const { userId } = await auth();
+  if (!userId) {
+    return { status: "unauthenticated" };
+  }
+
+  try {
+    const supabase = await createServerSupabaseClient();
+    const { data: profile, error: profileError } = await supabase
+      .from("profiles")
+      .select("id")
+      .eq("clerk_user_id", userId)
+      .maybeSingle();
+
+    if (profileError) {
+      console.error("[VEYRO] Creator profile lookup failed:", profileError.message);
+      return { status: "error" };
+    }
+
+    const profileId = (profile as { id?: string } | null)?.id;
+    if (!profileId) {
+      return { status: "no_channel" };
+    }
+
+    const { data: channel, error: channelError } = await supabase
+      .from("channels")
+      .select(
+        "id, profile_id, channel_name, handle, description, avatar_url, banner_url, subscriber_count",
+      )
+      .eq("profile_id", profileId)
+      .maybeSingle();
+
+    if (channelError) {
+      console.error("[VEYRO] Creator channel lookup failed:", channelError.message);
+      return { status: "error" };
+    }
+
+    if (!channel) {
+      return { status: "no_channel" };
+    }
+
+    return {
+      status: "ok",
+      supabase,
+      profileId,
+      channel: channel as Channel,
+    };
+  } catch (error) {
+    console.error("[VEYRO] Creator context lookup failed:", error);
+    return { status: "error" };
+  }
+}
+
+export async function getCreatorVideos(options?: {
+  page?: number;
+  pageSize?: number;
+}): Promise<CreatorVideosResult> {
+  const pageSize = Math.max(1, Math.min(50, Math.floor(options?.pageSize ?? 12)));
+  const requestedPage = Math.max(1, Math.floor(options?.page ?? 1));
+
+  const context = await getAuthenticatedCreatorContext();
+  if (context.status !== "ok") {
+    return {
+      status: context.status,
+      channel: null,
+      videos: [],
+      totalCount: 0,
+      page: 1,
+      pageSize,
+      totalPages: 1,
+      usedBytes: 0,
+      quotaBytes: CREATOR_STORAGE_CAP_BYTES,
+      statusCounts: { ...EMPTY_STATUS_COUNTS },
+    };
+  }
+
+  const { supabase, profileId, channel } = context;
+
+  const { data: summaryRows, error: summaryError } = await supabase
+    .from("videos")
+    .select("id, status, file_size_bytes")
+    .eq("profile_id", profileId);
+
+  if (summaryError) {
+    console.error("[VEYRO] Studio video stats lookup failed:", summaryError.message);
+    return {
+      status: "error",
+      channel,
+      videos: [],
+      totalCount: 0,
+      page: 1,
+      pageSize,
+      totalPages: 1,
+      usedBytes: 0,
+      quotaBytes: CREATOR_STORAGE_CAP_BYTES,
+      statusCounts: { ...EMPTY_STATUS_COUNTS },
+    };
+  }
+
+  const stats = (summaryRows ?? []) as Array<{
+    id: string;
+    status: string;
+    file_size_bytes: number | null;
+  }>;
+
+  const statusCounts: CreatorVideosStatusCounts = { ...EMPTY_STATUS_COUNTS };
+  let usedBytes = 0;
+
+  for (const row of stats) {
+    statusCounts.total += 1;
+    if (row.status === "draft") statusCounts.draft += 1;
+    else if (row.status === "uploaded") statusCounts.uploaded += 1;
+    else if (row.status === "processing") statusCounts.processing += 1;
+    else if (row.status === "ready") statusCounts.ready += 1;
+    else if (row.status === "failed") statusCounts.failed += 1;
+
+    if (row.status !== "failed" && typeof row.file_size_bytes === "number" && row.file_size_bytes > 0) {
+      usedBytes += row.file_size_bytes;
+    }
+  }
+
+  const totalCount = statusCounts.total;
+  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+  const currentPage = Math.min(requestedPage, totalPages);
+  const from = (currentPage - 1) * pageSize;
+  const to = from + pageSize - 1;
+
+  if (totalCount === 0) {
+    return {
+      status: "ok",
+      channel,
+      videos: [],
+      totalCount: 0,
+      page: 1,
+      pageSize,
+      totalPages: 1,
+      usedBytes: 0,
+      quotaBytes: CREATOR_STORAGE_CAP_BYTES,
+      statusCounts,
+    };
+  }
+
+  const { data: pageRows, error: pageError } = await supabase
+    .from("videos")
+    .select(CREATOR_VIDEO_SELECT)
+    .eq("profile_id", profileId)
+    .order("created_at", { ascending: false })
+    .range(from, to);
+
+  if (pageError) {
+    console.error("[VEYRO] Studio video list lookup failed:", pageError.message);
+    return {
+      status: "error",
+      channel,
+      videos: [],
+      totalCount,
+      page: currentPage,
+      pageSize,
+      totalPages,
+      usedBytes,
+      quotaBytes: CREATOR_STORAGE_CAP_BYTES,
+      statusCounts,
+    };
+  }
+
+  const videos = await Promise.all(
+    ((pageRows ?? []) as CreatorVideoRow[]).map(hydrateCreatorVideo),
+  );
+
+  return {
+    status: "ok",
+    channel,
+    videos,
+    totalCount,
+    page: currentPage,
+    pageSize,
+    totalPages,
+    usedBytes,
+    quotaBytes: CREATOR_STORAGE_CAP_BYTES,
+    statusCounts,
+  };
+}
+
+export async function getCreatorVideoById(
+  videoId: string,
+): Promise<GetCreatorVideoByIdResult> {
+  const normalizedId = videoId.trim();
+  if (!isUuid(normalizedId)) {
+    return { status: "not_found" };
+  }
+
+  const context = await getAuthenticatedCreatorContext();
+  if (context.status === "unauthenticated") {
+    return { status: "unauthenticated" };
+  }
+  if (context.status === "no_channel") {
+    return { status: "not_found" };
+  }
+  if (context.status !== "ok") {
+    return { status: "error" };
+  }
+
+  const { data, error } = await context.supabase
+    .from("videos")
+    .select(CREATOR_VIDEO_SELECT)
+    .eq("id", normalizedId)
+    .eq("profile_id", context.profileId)
+    .maybeSingle();
+
+  if (error) {
+    console.error("[VEYRO] Studio video lookup failed:", error.message);
+    return { status: "error" };
+  }
+
+  if (!data) {
+    return { status: "not_found" };
+  }
+
+  return {
+    status: "ok",
+    video: await hydrateCreatorVideo(data as CreatorVideoRow),
+  };
+}
+
+export async function updateVideoDetails(
+  videoId: string,
+  rawInput: unknown,
+): Promise<UpdateVideoDetailsResult> {
+  const normalizedId = videoId.trim();
+  if (!isUuid(normalizedId)) {
+    return { status: "not_found", message: "Video not found." };
+  }
+
+  const validation = validateVideoMetadataInput(rawInput);
+  if (!validation.ok) {
+    return { status: "validation_error", message: validation.message };
+  }
+
+  const context = await getAuthenticatedCreatorContext();
+  if (context.status === "unauthenticated") {
+    return { status: "unauthenticated", message: "Unauthorized" };
+  }
+  if (context.status === "no_channel") {
+    return { status: "not_found", message: "Channel not found." };
+  }
+  if (context.status !== "ok") {
+    return { status: "error", message: "Could not verify creator account." };
+  }
+
+  const { supabase, profileId, channel } = context;
+
+  const { data: updatedRow, error: updateError } = await supabase
+    .from("videos")
+    .update({
+      title: validation.data.title,
+      description: validation.data.description || "",
+      category: validation.data.category,
+      language: validation.data.language,
+      tags: Array.isArray(validation.data.tags) ? validation.data.tags : [],
+      audience: validation.data.audience,
+      visibility: validation.data.visibility,
+    })
+    .eq("id", normalizedId)
+    .eq("profile_id", profileId)
+    .select(CREATOR_VIDEO_SELECT)
+    .maybeSingle();
+
+  if (updateError) {
+    console.error("[VEYRO] Studio video update failed:", updateError.message);
+    return { status: "error", message: "Could not save video details." };
+  }
+
+  if (!updatedRow) {
+    return { status: "not_found", message: "Video not found." };
+  }
+
+  const hydrated = await hydrateCreatorVideo(updatedRow as CreatorVideoRow);
+
+  revalidateVideoCaches({
+    videoId: normalizedId,
+    channelId: hydrated.channel_id,
+    channelHandle: hydrated.channel_handle ?? channel?.handle ?? null,
+  });
+
+  return { status: "ok", video: hydrated };
+}
+
+export async function deleteVideo(videoId: string): Promise<DeleteVideoResult> {
+  const normalizedId = videoId.trim();
+  if (!isUuid(normalizedId)) {
+    return { status: "not_found", message: "Video not found." };
+  }
+
+  const context = await getAuthenticatedCreatorContext();
+  if (context.status === "unauthenticated") {
+    return { status: "unauthenticated", message: "Unauthorized" };
+  }
+  if (context.status === "no_channel") {
+    return { status: "not_found", message: "Video not found." };
+  }
+  if (context.status !== "ok") {
+    return { status: "error", message: "Could not verify creator account." };
+  }
+
+  const { supabase, profileId, channel } = context;
+
+  // (a) Verify ownership & (b) read storage keys before row deletion
+  const { data: targetRow, error: targetError } = await supabase
+    .from("videos")
+    .select(
+      "id, channel_id, storage_key, thumbnail_storage_key, channels(handle)",
+    )
+    .eq("id", normalizedId)
+    .eq("profile_id", profileId)
+    .maybeSingle();
+
+  if (targetError) {
+    console.error("[VEYRO] Video ownership lookup failed:", targetError.message);
+    return { status: "error", message: "Could not load video for deletion." };
+  }
+
+  if (!targetRow) {
+    return { status: "not_found", message: "Video not found." };
+  }
+
+  const typedTarget = targetRow as {
+    id: string;
+    channel_id: string;
+    storage_key: string | null;
+    thumbnail_storage_key: string | null;
+    channels?: { handle?: string | null } | Array<{ handle?: string | null }> | null;
+  };
+
+  const { data: sessionRows } = await supabase
+    .from("video_upload_sessions")
+    .select("id, b2_upload_id, status")
+    .eq("video_id", normalizedId)
+    .eq("profile_id", profileId)
+    .eq("status", "initiated");
+
+  const initiatedSessions = (sessionRows ?? []) as Array<{
+    id: string;
+    b2_upload_id: string | null;
+    status: string;
+  }>;
+
+  const hasB2 = hasB2ServerConfig();
+
+  // (c) Abort any initiated multipart upload in B2 first
+  if (hasB2 && typedTarget.storage_key && initiatedSessions.length > 0) {
+    const { abortVideoMultipartUpload } = await import("@/lib/b2");
+    for (const session of initiatedSessions) {
+      if (!session.b2_upload_id) continue;
+      try {
+        await abortVideoMultipartUpload(
+          typedTarget.storage_key,
+          session.b2_upload_id,
+        );
+      } catch (error) {
+        console.warn("[VEYRO] Best-effort multipart abort failed before delete", {
+          videoId: normalizedId,
+          error: error instanceof Error ? error.message : "unknown",
+        });
+      }
+    }
+  }
+
+  // (d) Hard-delete the database row via SECURITY DEFINER RPC
+  const { error: deleteRpcError } = await supabase.rpc(
+    "delete_creator_video",
+    {
+      p_video_id: normalizedId,
+    },
+  );
+
+  if (deleteRpcError) {
+    console.error("[VEYRO] delete_creator_video RPC failed:", deleteRpcError.message);
+    return { status: "error", message: "Could not delete the video record." };
+  }
+
+  // (e) Delete B2 objects best-effort; never fail after the row is gone
+  if (hasB2) {
+    const { deleteStorageObject } = await import("@/lib/b2");
+    const keysToDelete = [
+      typedTarget.storage_key?.trim() || null,
+      typedTarget.thumbnail_storage_key?.trim() || null,
+    ].filter((key): key is string => Boolean(key));
+
+    await Promise.all(
+      keysToDelete.map(async (key) => {
+        try {
+          await deleteStorageObject(key);
+        } catch (error) {
+          console.warn("[VEYRO] Best-effort B2 object cleanup failed", {
+            videoId: normalizedId,
+            error: error instanceof Error ? error.message : "unknown",
+          });
+        }
+      }),
+    );
+  }
+
+  const channelHandle =
+    extractChannelFields(typedTarget.channels).handle ?? channel?.handle ?? null;
+
+  revalidateVideoCaches({
+    videoId: normalizedId,
+    channelId: typedTarget.channel_id,
+    channelHandle,
+  });
+
+  return { status: "ok", videoId: normalizedId };
 }
