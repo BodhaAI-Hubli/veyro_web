@@ -88,29 +88,33 @@ export default function Header() {
       <div className="grid h-header grid-cols-[minmax(0,1fr)_auto] items-center gap-2 px-3 sm:px-5 lg:grid-cols-[200px_minmax(0,1fr)_auto] lg:gap-4">
         {/* Logo and navigation drawer / collapse toggles */}
         <div className="flex min-w-0 items-center gap-2 sm:gap-3">
-          <IconButton
-            onClick={toggleMobileDrawer}
-            aria-label={
-              mobileDrawerOpen ? "Close navigation menu" : "Open navigation menu"
-            }
-            aria-expanded={mobileDrawerOpen}
-            variant="ghost"
-            className="text-white lg:hidden"
-          >
-            <Menu size={23} />
-          </IconButton>
+          <div className="shrink-0 lg:hidden">
+            <IconButton
+              onClick={toggleMobileDrawer}
+              aria-label={
+                mobileDrawerOpen ? "Close navigation menu" : "Open navigation menu"
+              }
+              aria-expanded={mobileDrawerOpen}
+              variant="ghost"
+              className="text-white"
+            >
+              <Menu size={23} />
+            </IconButton>
+          </div>
 
-          <IconButton
-            onClick={toggleDesktopSidebar}
-            aria-label={
-              desktopSidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"
-            }
-            aria-expanded={!desktopSidebarCollapsed}
-            variant="ghost"
-            className="hidden text-white lg:flex"
-          >
-            <Menu size={23} />
-          </IconButton>
+          <div className="hidden shrink-0 lg:flex">
+            <IconButton
+              onClick={toggleDesktopSidebar}
+              aria-label={
+                desktopSidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"
+              }
+              aria-expanded={!desktopSidebarCollapsed}
+              variant="ghost"
+              className="text-white"
+            >
+              <Menu size={23} />
+            </IconButton>
+          </div>
 
           <Link
             href="/"
@@ -136,15 +140,17 @@ export default function Header() {
         {/* Actions */}
         <div className="flex min-w-0 items-center justify-end gap-1 sm:gap-2 lg:gap-3">
           {/* Mobile & tablet search icon */}
-          <IconButton
-            onClick={() => setMobileSearchOpen((value) => !value)}
-            aria-label={mobileSearchOpen ? "Close search" : "Open search"}
-            aria-expanded={mobileSearchOpen}
-            variant="ghost"
-            className="text-white lg:hidden"
-          >
-            {mobileSearchOpen ? <X size={21} /> : <Search size={21} />}
-          </IconButton>
+          <div className="shrink-0 lg:hidden">
+            <IconButton
+              onClick={() => setMobileSearchOpen((value) => !value)}
+              aria-label={mobileSearchOpen ? "Close search" : "Open search"}
+              aria-expanded={mobileSearchOpen}
+              variant="ghost"
+              className="text-white"
+            >
+              {mobileSearchOpen ? <X size={21} /> : <Search size={21} />}
+            </IconButton>
+          </div>
 
           {/* Desktop language selector */}
           <div className="hidden h-10 shrink-0 items-center gap-1 rounded-pill border border-slate-700 bg-veyro-surface px-2 lg:flex">
