@@ -45,7 +45,7 @@ vi.mock("@/lib/supabase/public", () => ({
 vi.mock("@/features/videos/service", async () => {
   return {
     PUBLIC_VIDEO_FEED_SELECT:
-      "id, title, status, visibility, description, category, language, tags, thumbnail_url, thumbnail_storage_key, created_at, view_count, channels(channel_name, handle, avatar_url)",
+      "id, title, status, visibility, description, category, language, tags, thumbnail_url, thumbnail_storage_key, created_at, view_count, like_count, channels(channel_name, handle, avatar_url)",
     hydrateFeedRows: vi.fn(async (rows) => rows),
   };
 });

@@ -2,10 +2,11 @@
 
 import { useState } from "react";
 import { TimeAgo } from "@/components/ui";
-import { formatFixedUtcDate } from "@/features/videos";
+import { formatFixedUtcDate, formatViews } from "@/features/videos";
 
 interface ExpandableDescriptionProps {
   description: string | null;
+  viewCount?: number | null;
   uploadDate: string;
   createdAt: string | null | undefined;
   category: string | null;
@@ -17,6 +18,7 @@ const PREVIEW_CHAR_LIMIT = 180;
 
 export default function ExpandableDescription({
   description,
+  viewCount,
   uploadDate,
   createdAt,
   category,
@@ -37,7 +39,15 @@ export default function ExpandableDescription({
       className="mt-4 rounded-card border border-white/[0.07] bg-veyro-surface p-4"
     >
       <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-veyro-secondary">
-        {uploadDate && <span>Uploaded {uploadDate}</span>}
+        <span className="font-semibold text-white">
+          {formatViews(viewCount)}
+        </span>
+        {uploadDate && (
+          <>
+            <span className="text-veyro-muted">·</span>
+            <span>Uploaded {uploadDate}</span>
+          </>
+        )}
         {hasRelativeDate && (
           <span className="text-veyro-muted">
             (<TimeAgo dateTime={createdAt} />)

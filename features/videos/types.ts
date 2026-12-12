@@ -24,6 +24,7 @@ export interface VideoRecord {
   file_size_bytes: number;
   thumbnail_url: string | null;
   view_count: number | null;
+  like_count: number | null;
   created_at: string;
 }
 
@@ -41,6 +42,7 @@ export interface PublicVideoRow {
   thumbnail_storage_key?: string | null;
   created_at?: string | null;
   view_count?: number | null;
+  like_count?: number | null;
   channels?: FeedChannel | FeedChannel[] | null;
 }
 
@@ -58,6 +60,7 @@ export interface FeedVideo {
   thumbnail_url: string | null;
   created_at: string;
   view_count: number | null;
+  like_count: number | null;
   channels: FeedChannel | FeedChannel[] | null;
 }
 
@@ -77,6 +80,7 @@ export interface WatchVideoData extends FeedVideo {
   channel_id: string;
   storage_key: string;
   playback_url: string | null;
+  likedByViewer: boolean;
 }
 
 export type GetVideoByIdResult =
@@ -115,6 +119,7 @@ export interface CreatorVideoRow {
   thumbnail_storage_key: string | null;
   file_size_bytes: number | null;
   view_count: number | null;
+  like_count: number | null;
   created_at: string;
   updated_at: string | null;
   channels?: FeedChannel | FeedChannel[] | null;
@@ -136,6 +141,7 @@ export interface CreatorVideoItem {
   thumbnail_url: string | null;
   file_size_bytes: number;
   view_count: number;
+  like_count: number;
   created_at: string;
   updated_at: string | null;
   channel_name: string | null;
@@ -200,3 +206,14 @@ export interface VideoStatusBadgeMeta {
   description: string;
   tone: VideoStatusTone;
 }
+
+export type RecordVideoViewResult =
+  | { status: "ok"; counted: boolean; viewCount: number }
+  | { status: "not_found" | "error" };
+
+export type ToggleVideoLikeResult =
+  | { status: "ok"; liked: boolean; likeCount: number }
+  | {
+      status: "unauthenticated" | "not_found" | "error";
+      message: string;
+    };

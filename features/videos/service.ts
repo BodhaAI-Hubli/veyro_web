@@ -30,7 +30,7 @@ import {
 } from "./utils";
 
 export const PUBLIC_VIDEO_FEED_SELECT =
-  "id, title, status, visibility, description, category, language, tags, thumbnail_url, thumbnail_storage_key, created_at, view_count, channels(channel_name, handle, avatar_url)";
+  "id, title, status, visibility, description, category, language, tags, thumbnail_url, thumbnail_storage_key, created_at, view_count, like_count, channels(channel_name, handle, avatar_url)";
 
 export const WATCH_VIDEO_SELECT = `${PUBLIC_VIDEO_FEED_SELECT}, profile_id, channel_id, storage_key`;
 
@@ -276,9 +276,16 @@ export async function getVideoById(
     return { status: "not_found" };
   }
 
-  const [posterUrl, feedResult] = await Promise.all([
+  const [posterUrl, feedResult, likedByViewer] = await Promise.all([
     resolvePublicThumbnailUrl(row),
     getPublicVideos(9),
+    viewerProfileId && client !== publicSupabase
+      ? checkViewerLikedVideo(
+          client as Awaited<ReturnType<typeof createServerSupabaseClient>>,
+          normalizedId,
+          viewerProfileId,
+        )
+      : Promise.resolve(false),
   ]);
 
   let playbackUrl: string | null = null;
@@ -300,6 +307,7 @@ export async function getVideoById(
     channel_id: row.channel_id,
     storage_key: row.storage_key,
     playback_url: playbackUrl,
+    likedByViewer,
   };
 
   const relatedVideos = feedResult.videos
@@ -321,8 +329,29 @@ export async function getVideoById(
   };
 }
 
+async function checkViewerLikedVideo(
+  client: Awaited<ReturnType<typeof createServerSupabaseClient>>,
+  videoId: string,
+  profileId: string,
+): Promise<boolean> {
+  try {
+    const { data, error } = await client
+      .from("likes")
+      .select("id")
+      .eq("video_id", videoId)
+      .eq("profile_id", profileId)
+      .eq("value", 1)
+      .maybeSingle();
+
+    if (error) return false;
+    return Boolean(data);
+  } catch {
+    return false;
+  }
+}
+
 const CREATOR_VIDEO_SELECT =
-  "id, profile_id, channel_id, title, description, category, language, tags, audience, visibility, status, processing_error, thumbnail_url, thumbnail_storage_key, file_size_bytes, view_count, created_at, updated_at, channels(channel_name, handle, avatar_url)";
+  "id, profile_id, channel_id, title, description, category, language, tags, audience, visibility, status, processing_error, thumbnail_url, thumbnail_storage_key, file_size_bytes, view_count, like_count, created_at, updated_at, channels(channel_name, handle, avatar_url)";
 
 const EMPTY_STATUS_COUNTS: CreatorVideosStatusCounts = {
   total: 0,
@@ -394,6 +423,10 @@ async function hydrateCreatorVideo(row: CreatorVideoRow): Promise<CreatorVideoIt
     view_count:
       typeof row.view_count === "number" && Number.isFinite(row.view_count)
         ? Math.max(0, row.view_count)
+        : 0,
+    like_count:
+      typeof row.like_count === "number" && Number.isFinite(row.like_count)
+        ? Math.max(0, row.like_count)
         : 0,
     created_at: row.created_at,
     updated_at: row.updated_at ?? null,
@@ -824,3 +857,5 @@ export async function deleteVideo(videoId: string): Promise<DeleteVideoResult> {
 
   return { status: "ok", videoId: normalizedId };
 }
+
+export { recordVideoView, toggleVideoLike } from "./engagement";

@@ -3,7 +3,9 @@ import {
   canWatchVideo,
   filterAndSortVideos,
   formatCreatorProcessingError,
+  formatCompactCount,
   formatFixedUtcDate,
+  formatLikes,
   formatStorageBytes,
   formatUploadDate,
   formatViews,
@@ -19,12 +21,22 @@ import {
 import type { FeedVideo } from "./types";
 
 describe("features/videos/utils", () => {
-  it("formats view counts into readable strings", () => {
+  it("formats view and like counts using Indian compact notation", () => {
+    expect(formatCompactCount(null)).toBe("0");
+    expect(formatCompactCount(1_000)).toBe("1K");
+    expect(formatCompactCount(1_200)).toBe("1.2K");
+    expect(formatCompactCount(340_000)).toBe("3.4L");
+    expect(formatCompactCount(12_000_000)).toBe("1.2Cr");
+
     expect(formatViews(null)).toBe("0 views");
     expect(formatViews(-5)).toBe("0 views");
+    expect(formatViews(1)).toBe("1 view");
     expect(formatViews(420)).toBe("420 views");
     expect(formatViews(1_500)).toBe("1.5K views");
-    expect(formatViews(2_300_000)).toBe("2.3M views");
+    expect(formatViews(2_300_000)).toBe("23L views");
+
+    expect(formatLikes(1)).toBe("1 like");
+    expect(formatLikes(340_000)).toBe("3.4L likes");
   });
 
   it("formats relative timestamps deterministically with fixed nowMs", () => {
