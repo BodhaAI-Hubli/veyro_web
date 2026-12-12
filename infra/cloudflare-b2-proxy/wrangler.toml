@@ -1,0 +1,17 @@
+name = "veyro-b2-proxy"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+[vars]
+# Hostname only (no https:// scheme), matching B2_ENDPOINT without protocol:
+B2_ORIGIN_HOST = "s3.us-west-004.backblazeb2.com"
+# Must match B2_BUCKET_NAME in Next.js:
+B2_BUCKET_NAME = "veyro-media"
+# Comma-separated exact browser origins (never use "*"):
+ALLOWED_ORIGINS = "http://localhost:3000"
+
+# Optional custom domain route (recommended in production):
+# routes = [
+#   { pattern = "upload.veyro.in/*", zone_name = "veyro.in" }
+# ]

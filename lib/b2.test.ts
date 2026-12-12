@@ -159,4 +159,42 @@ describe("lib/b2 thumbnail helpers", () => {
       { PartNumber: 3, ETag: '"etag-3"', Size: 102400 },
     ]);
   });
+
+  it("rewrites upload presigned URLs to B2_PROXY_BASE_URL while gating playback behind B2_PROXY_PLAYBACK", async () => {
+    const rawUploadUrl =
+      "https://s3.us-west-004.backblazeb2.com/veyro-media-test/videos/p/v?partNumber=1&uploadId=u1&X-Amz-Expires=600&X-Amz-Signature=sig";
+    const rawPlaybackUrl =
+      "https://s3.us-west-004.backblazeb2.com/veyro-media-test/videos/p/v?X-Amz-Expires=3600&X-Amz-Signature=sig2";
+
+    // Proxy disabled by default
+    expect(b2.rewritePresignedUrlForProxy(rawUploadUrl, "upload")).toBe(
+      rawUploadUrl,
+    );
+
+    vi.stubEnv("B2_PROXY_BASE_URL", "https://upload.veyro.in/");
+    vi.stubEnv("B2_PROXY_PLAYBACK", "");
+
+    // Upload URLs rewrite origin; playback stays on B2 while B2_PROXY_PLAYBACK is off
+    mockGetSignedUrl.mockResolvedValueOnce(rawUploadUrl);
+    const proxiedPartUrl = await b2.createVideoPartUploadUrl(
+      "videos/p/v",
+      "u1",
+      1,
+    );
+    expect(proxiedPartUrl).toBe(
+      "https://upload.veyro.in/veyro-media-test/videos/p/v?partNumber=1&uploadId=u1&X-Amz-Expires=600&X-Amz-Signature=sig",
+    );
+
+    mockGetSignedUrl.mockResolvedValueOnce(rawPlaybackUrl);
+    expect(await b2.createVideoPlaybackUrl("videos/p/v")).toBe(rawPlaybackUrl);
+
+    // Enable playback proxy flag
+    vi.stubEnv("B2_PROXY_PLAYBACK", "true");
+    mockGetSignedUrl.mockResolvedValueOnce(rawPlaybackUrl);
+    expect(await b2.createVideoPlaybackUrl("videos/p/v")).toBe(
+      "https://upload.veyro.in/veyro-media-test/videos/p/v?X-Amz-Expires=3600&X-Amz-Signature=sig2",
+    );
+
+    vi.unstubAllEnvs();
+  });
 });

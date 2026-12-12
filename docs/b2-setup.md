@@ -94,3 +94,50 @@ When testing mobile uploads on a real phone via a tunnel (e.g., Cloudflare Tunne
 
 - **Public Playback**: Public videos should be served through a CDN CNAME (e.g., Cloudflare via Bandwidth Alliance with Backblaze B2) pointing to the B2 bucket to eliminate egress fees.
 - **Private / Unlisted Content**: Handled via temporary presigned URLs (`createVideoPlaybackUrl` in `lib/b2.ts`) with a 60-minute expiration.
+
+---
+
+## 5. Cloudflare B2 Upload Proxy (Fixing Jio / Indian Mobile DNS & Routing)
+
+Some Indian mobile ISPs (such as Jio) fail to resolve or reach `*.backblazeb2.com` from the browser. `infra/cloudflare-b2-proxy/` deploys a lightweight **presigned URL passthrough Worker** on Cloudflare (no Backblaze keys stored in Cloudflare) so browsers upload to a Cloudflare hostname while SigV4 signatures and `Host` headers remain valid against `B2_ENDPOINT`.
+
+### Step 1: Install Wrangler & Log In to Cloudflare
+```bash
+pnpm add -g wrangler   # or use: pnpm dlx wrangler
+wrangler login
+```
+
+### Step 2: Configure Worker Vars (`infra/cloudflare-b2-proxy/wrangler.toml`)
+1. Set `B2_ORIGIN_HOST` to your B2 S3 hostname without `https://` (e.g. `s3.us-west-004.backblazeb2.com`).
+2. Set `B2_BUCKET_NAME` to match `B2_BUCKET_NAME` (e.g. `veyro-media`).
+3. Set `ALLOWED_ORIGINS` as a comma-separated list of **exact** origins (never use `*`):
+   - Dev + mobile tunnel example:
+     `ALLOWED_ORIGINS = "http://localhost:3000,https://your-tunnel.trycloudflare.com"`
+   - Production example:
+     `ALLOWED_ORIGINS = "https://veyro.in,https://www.veyro.in"`
+
+### Step 3: Deploy the Worker (`workers.dev` and Custom Domain)
+- **Quick dev deploy (`*.workers.dev`):**
+  ```bash
+  cd infra/cloudflare-b2-proxy
+  wrangler deploy
+  ```
+  Wrangler prints your live URL, e.g. `https://veyro-b2-proxy.<your-subdomain>.workers.dev`.
+- **Production custom domain (recommended — avoids any ISP throttling on `.workers.dev`):**
+  1. In `infra/cloudflare-b2-proxy/wrangler.toml`, uncomment `routes` (e.g. `pattern = "upload.veyro.in/*"`, `zone_name = "veyro.in"`) or attach a **Custom Domain** in **Cloudflare Dashboard → Workers & Pages → `veyro-b2-proxy` → Settings → Domains & Routes**.
+  2. Re-run `wrangler deploy`.
+
+### Step 4: Configure Next.js Environment (`.env.local`)
+1. Set `B2_PROXY_BASE_URL` to your Worker origin (no trailing slash):
+   - Dev: `B2_PROXY_BASE_URL=https://veyro-b2-proxy.<your-subdomain>.workers.dev`
+   - Prod: `B2_PROXY_BASE_URL=https://upload.veyro.in`
+2. Leave `B2_PROXY_PLAYBACK=false` by default (re-writing applies only to upload URLs). Set `B2_PROXY_PLAYBACK=true` only if you also want signed playback/thumbnail `GET` URLs routed through the Worker.
+3. Restart `pnpm dev` (or redeploy Next.js).
+
+### Step 5: Test from a Phone on Jio
+1. Start your local tunnel to Next.js (e.g. `cloudflared tunnel --url http://localhost:3000`) and ensure that tunnel origin is included in the Worker's `ALLOWED_ORIGINS` (re-deploy with `wrangler deploy` after updating `wrangler.toml`).
+2. Open the tunnel URL on a Jio mobile phone over 4G/5G (Wi-Fi off) and navigate to `/studio/upload`.
+3. Select a small MP4 (e.g. 8–15 MB) and upload:
+   - Verify the upload progresses past `0%` using 5 MB chunks and completes as `Ready`.
+   - Confirm in remote browser DevTools / logs that upload `PUT` requests hit your `B2_PROXY_BASE_URL` hostname and **never** connect to `*.backblazeb2.com`.
+4. When done testing, remove the temporary tunnel origin from `ALLOWED_ORIGINS` and re-run `wrangler deploy`.

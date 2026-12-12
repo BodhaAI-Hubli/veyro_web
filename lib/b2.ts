@@ -146,6 +146,36 @@ function validateUploadId(uploadId: string) {
   }
 }
 
+export function rewritePresignedUrlForProxy(
+  signedUrl: string,
+  kind: "upload" | "playback",
+): string {
+  if (kind === "playback" && process.env.B2_PROXY_PLAYBACK !== "true") {
+    return signedUrl;
+  }
+
+  const proxyBase = process.env.B2_PROXY_BASE_URL?.trim();
+  if (!proxyBase) {
+    return signedUrl;
+  }
+
+  let parsedProxy: URL;
+  let parsedSigned: URL;
+  try {
+    parsedProxy = new URL(proxyBase);
+    parsedSigned = new URL(signedUrl);
+  } catch {
+    return signedUrl;
+  }
+
+  if (parsedProxy.protocol !== "https:" && parsedProxy.protocol !== "http:") {
+    return signedUrl;
+  }
+
+  const pathAndQuery = signedUrl.slice(parsedSigned.origin.length);
+  return `${parsedProxy.origin}${pathAndQuery}`;
+}
+
 // ========================================================
 // 1. CREATE MULTIPART UPLOAD
 // ========================================================
@@ -192,7 +222,7 @@ export async function createVideoPartUploadUrl(
     throw new Error("Invalid multipart part number.");
   }
 
-  return getSignedUrl(
+  const signedUrl = await getSignedUrl(
     s3,
     new UploadPartCommand({
       Bucket: bucket,
@@ -204,6 +234,8 @@ export async function createVideoPartUploadUrl(
       expiresIn: 600,
     },
   );
+
+  return rewritePresignedUrlForProxy(signedUrl, "upload");
 }
 
 export interface UploadedPartInfo {
@@ -341,7 +373,7 @@ export async function createVideoUploadUrl(
   validateStorageKey(storageKey);
   validateVideoContentType(contentType);
 
-  return getSignedUrl(
+  const signedUrl = await getSignedUrl(
     s3,
     new PutObjectCommand({
       Bucket: bucket,
@@ -352,6 +384,8 @@ export async function createVideoUploadUrl(
       expiresIn: 600,
     },
   );
+
+  return rewritePresignedUrlForProxy(signedUrl, "upload");
 }
 
 // ========================================================
@@ -361,7 +395,7 @@ export async function createVideoUploadUrl(
 export async function createVideoPlaybackUrl(storageKey: string) {
   validateStorageKey(storageKey);
 
-  return getSignedUrl(
+  const signedUrl = await getSignedUrl(
     s3,
     new GetObjectCommand({
       Bucket: bucket,
@@ -371,6 +405,8 @@ export async function createVideoPlaybackUrl(storageKey: string) {
       expiresIn: 3600,
     },
   );
+
+  return rewritePresignedUrlForProxy(signedUrl, "playback");
 }
 
 // ========================================================
@@ -410,7 +446,7 @@ export async function createThumbnailUploadUrl(
   const normalizedType = normalizeMimeType(contentType);
   validateThumbnailContentType(normalizedType);
 
-  return getSignedUrl(
+  const signedUrl = await getSignedUrl(
     s3,
     new PutObjectCommand({
       Bucket: bucket,
@@ -421,6 +457,8 @@ export async function createThumbnailUploadUrl(
       expiresIn: 600,
     },
   );
+
+  return rewritePresignedUrlForProxy(signedUrl, "upload");
 }
 
 export async function verifyThumbnailObject(storageKey: string) {
@@ -461,7 +499,7 @@ export async function deleteStorageObject(storageKey: string) {
 export async function createThumbnailPlaybackUrl(storageKey: string) {
   validateStorageKey(storageKey);
 
-  return getSignedUrl(
+  const signedUrl = await getSignedUrl(
     s3,
     new GetObjectCommand({
       Bucket: bucket,
@@ -471,4 +509,6 @@ export async function createThumbnailPlaybackUrl(storageKey: string) {
       expiresIn: 3600,
     },
   );
+
+  return rewritePresignedUrlForProxy(signedUrl, "playback");
 }

@@ -1,10 +1,9 @@
 import type { NextConfig } from "next";
 
-const mediaBaseUrl = process.env.NEXT_PUBLIC_MEDIA_BASE_URL;
-const extraRemotePatterns = (() => {
-  if (!mediaBaseUrl) return [];
+function toRemotePattern(rawUrl?: string) {
+  if (!rawUrl) return [];
   try {
-    const parsed = new URL(mediaBaseUrl);
+    const parsed = new URL(rawUrl);
     return [
       {
         protocol: parsed.protocol.replace(":", "") as "http" | "https",
@@ -14,7 +13,12 @@ const extraRemotePatterns = (() => {
   } catch {
     return [];
   }
-})();
+}
+
+const extraRemotePatterns = [
+  ...toRemotePattern(process.env.NEXT_PUBLIC_MEDIA_BASE_URL),
+  ...toRemotePattern(process.env.B2_PROXY_BASE_URL),
+];
 
 const nextConfig: NextConfig = {
   cacheComponents: true,
