@@ -197,6 +197,7 @@ describe("Creator Studio service functions", () => {
       tags: ["tutorial"],
       audience: "not_made_for_kids",
       visibility: "private",
+      comments_enabled: true,
       status: "ready",
       processing_error: null,
       thumbnail_url: null,
@@ -283,6 +284,7 @@ describe("Creator Studio service functions", () => {
     expect(Object.keys(writtenPayload).sort()).toEqual([
       "audience",
       "category",
+      "comments_enabled",
       "description",
       "language",
       "tags",
@@ -308,6 +310,7 @@ describe("Creator Studio service functions", () => {
       tags: [],
       audience: "not_made_for_kids",
       visibility: "public",
+      comments_enabled: true,
       status: "ready",
       processing_error: null,
       thumbnail_url: null,
@@ -395,6 +398,7 @@ describe("Creator Studio service functions", () => {
       tags: [],
       audience: "not_made_for_kids",
       visibility: "public",
+      comments_enabled: true,
     });
   });
 

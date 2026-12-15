@@ -8,6 +8,7 @@ import Sidebar from "@/components/layout/Sidebar";
 import RelatedVideosList from "@/components/watch/RelatedVideosList";
 import WatchPlaybackShell from "@/components/watch/WatchPlaybackShell";
 import WatchSkeleton from "@/components/watch/WatchSkeleton";
+import { listVideoComments } from "@/features/comments/service";
 import { formatUploadDate, getVideoChannel } from "@/features/videos";
 import {
   getPublicWatchMetadata,
@@ -84,6 +85,10 @@ async function WatchContent({ params }: WatchPageProps) {
     ? `/channel/${encodeURIComponent(channelHandle)}`
     : null;
   const uploadDate = formatUploadDate(video.created_at);
+  const initialComments = await listVideoComments(video.id, {
+    page: 1,
+    pageSize: 20,
+  });
 
   return (
     <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
@@ -96,6 +101,7 @@ async function WatchContent({ params }: WatchPageProps) {
         channelHandle={channelHandle}
         channelHref={channelHref}
         uploadDate={uploadDate}
+        initialComments={initialComments}
       />
 
       <RelatedVideosList videos={relatedVideos} />

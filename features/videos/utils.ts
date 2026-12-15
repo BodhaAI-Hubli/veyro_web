@@ -372,6 +372,19 @@ export function validateVideoMetadataInput(
     }
   }
 
+  if (
+    raw.comments_enabled !== undefined &&
+    typeof raw.comments_enabled !== "boolean"
+  ) {
+    return {
+      ok: false,
+      message: "Invalid comments setting.",
+    };
+  }
+
+  const comments_enabled =
+    typeof raw.comments_enabled === "boolean" ? raw.comments_enabled : true;
+
   return {
     ok: true,
     data: {
@@ -382,6 +395,7 @@ export function validateVideoMetadataInput(
       tags,
       audience,
       visibility,
+      comments_enabled,
     },
   };
 }

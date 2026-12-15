@@ -33,7 +33,7 @@ export const PUBLIC_VIDEO_FEED_SELECT =
   "id, title, status, visibility, description, category, language, tags, thumbnail_url, thumbnail_storage_key, created_at, view_count, like_count, channels(channel_name, handle, avatar_url)";
 
 export const WATCH_VIDEO_SELECT =
-  "id, title, status, visibility, description, category, language, tags, thumbnail_url, thumbnail_storage_key, created_at, view_count, like_count, profile_id, channel_id, storage_key, channels(channel_name, handle, avatar_url, subscriber_count)";
+  "id, title, status, visibility, description, category, language, tags, thumbnail_url, thumbnail_storage_key, created_at, view_count, like_count, comment_count, comments_enabled, profile_id, channel_id, storage_key, channels(channel_name, handle, avatar_url, subscriber_count)";
 
 function escapeIlikeTerm(term: string): string {
   return term.replace(/[\\%_]/g, (char) => `\\${char}`);
@@ -327,6 +327,11 @@ export async function getVideoById(
     channel_id: row.channel_id,
     storage_key: row.storage_key,
     playback_url: playbackUrl,
+    commentCount:
+      typeof row.comment_count === "number" && Number.isFinite(row.comment_count)
+        ? Math.max(0, Math.floor(row.comment_count))
+        : 0,
+    commentsEnabled: row.comments_enabled !== false,
     likedByViewer,
     channelSubscriberCount,
     subscribedByViewer,
@@ -396,7 +401,7 @@ async function checkViewerLikedVideo(
 }
 
 const CREATOR_VIDEO_SELECT =
-  "id, profile_id, channel_id, title, description, category, language, tags, audience, visibility, status, processing_error, thumbnail_url, thumbnail_storage_key, file_size_bytes, view_count, like_count, created_at, updated_at, channels(channel_name, handle, avatar_url)";
+  "id, profile_id, channel_id, title, description, category, language, tags, audience, visibility, comments_enabled, status, processing_error, thumbnail_url, thumbnail_storage_key, file_size_bytes, view_count, like_count, comment_count, created_at, updated_at, channels(channel_name, handle, avatar_url)";
 
 const EMPTY_STATUS_COUNTS: CreatorVideosStatusCounts = {
   total: 0,
@@ -458,6 +463,7 @@ async function hydrateCreatorVideo(row: CreatorVideoRow): Promise<CreatorVideoIt
     tags: Array.isArray(row.tags) ? row.tags : [],
     audience: row.audience,
     visibility: row.visibility,
+    comments_enabled: row.comments_enabled !== false,
     status: row.status,
     processing_error: row.processing_error ?? null,
     thumbnail_url: await resolvePublicThumbnailUrl(row),
@@ -472,6 +478,10 @@ async function hydrateCreatorVideo(row: CreatorVideoRow): Promise<CreatorVideoIt
     like_count:
       typeof row.like_count === "number" && Number.isFinite(row.like_count)
         ? Math.max(0, row.like_count)
+        : 0,
+    comment_count:
+      typeof row.comment_count === "number" && Number.isFinite(row.comment_count)
+        ? Math.max(0, row.comment_count)
         : 0,
     created_at: row.created_at,
     updated_at: row.updated_at ?? null,
@@ -750,6 +760,7 @@ export async function updateVideoDetails(
       tags: Array.isArray(validation.data.tags) ? validation.data.tags : [],
       audience: validation.data.audience,
       visibility: validation.data.visibility,
+      comments_enabled: validation.data.comments_enabled,
     })
     .eq("id", normalizedId)
     .eq("profile_id", profileId)

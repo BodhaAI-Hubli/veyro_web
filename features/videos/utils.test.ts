@@ -235,6 +235,7 @@ describe("features/videos/utils", () => {
         tags: ["tech", "veyro"],
         audience: "not_made_for_kids",
         visibility: "unlisted",
+        comments_enabled: true,
       },
     });
 
@@ -297,6 +298,7 @@ describe("features/videos/utils", () => {
         tags: [],
         audience: "not_made_for_kids",
         visibility: "public",
+        comments_enabled: true,
       },
     });
 
@@ -307,6 +309,7 @@ describe("features/videos/utils", () => {
       language: "Kannada",
       audience: "not_made_for_kids",
       visibility: "private",
+      comments_enabled: false,
     });
     expect(whitespaceDesc).toEqual({
       ok: true,
@@ -318,8 +321,20 @@ describe("features/videos/utils", () => {
         tags: [],
         audience: "not_made_for_kids",
         visibility: "private",
+        comments_enabled: false,
       },
     });
+
+    expect(
+      validateVideoMetadataInput({
+        title: "Invalid Comments Flag",
+        category: "Technology",
+        language: "Kannada",
+        audience: "not_made_for_kids",
+        visibility: "public",
+        comments_enabled: "no",
+      }).ok,
+    ).toBe(false);
   });
 
   it("returns friendly status metadata and sanitizes processing errors", () => {

@@ -2,11 +2,16 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { Flag } from "lucide-react";
 import SubscribeButton from "@/components/channels/SubscribeButton";
-import { Avatar, ErrorState } from "@/components/ui";
+import { Avatar, Button, ErrorState } from "@/components/ui";
+import type { ListVideoCommentsResult } from "@/features/comments";
 import type { WatchVideoData } from "@/features/videos";
+import CommentsSection from "./CommentsSection";
 import ExpandableDescription from "./ExpandableDescription";
 import LikeButton from "./LikeButton";
+import ReportModal from "./ReportModal";
 import VideoPlayer from "./VideoPlayer";
 
 interface WatchPlaybackShellProps {
@@ -18,6 +23,7 @@ interface WatchPlaybackShellProps {
   channelHandle: string | null;
   channelHref: string | null;
   uploadDate: string;
+  initialComments: ListVideoCommentsResult;
 }
 
 export default function WatchPlaybackShell({
@@ -29,11 +35,27 @@ export default function WatchPlaybackShell({
   channelHandle,
   channelHref,
   uploadDate,
+  initialComments,
 }: WatchPlaybackShellProps) {
+  const router = useRouter();
+  const [reportModalOpen, setReportModalOpen] = useState(false);
   const [overrideState, setOverrideState] = useState<{
     videoId: string;
     viewCount: number;
   } | null>(null);
+
+  function handleReportClick() {
+    if (!isSignedIn) {
+      const currentPath =
+        typeof window !== "undefined"
+          ? `${window.location.pathname}${window.location.search}`
+          : "/";
+      const safeRelative = currentPath.startsWith("/") ? currentPath : "/";
+      router.push(`/sign-in?redirect_url=${encodeURIComponent(safeRelative)}`);
+      return;
+    }
+    setReportModalOpen(true);
+  }
 
   const viewCount =
     overrideState && overrideState.videoId === video.id
@@ -169,6 +191,18 @@ export default function WatchPlaybackShell({
             isSignedIn={isSignedIn}
             isOwnChannel={Boolean(video.isOwnChannel)}
           />
+          {!video.isOwnChannel ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={handleReportClick}
+              aria-label="Report video"
+            >
+              <Flag className="h-4 w-4" aria-hidden="true" />
+              Report
+            </Button>
+          ) : null}
         </div>
       </div>
 
@@ -180,6 +214,19 @@ export default function WatchPlaybackShell({
         category={video.category}
         language={video.language}
         tags={video.tags}
+      />
+
+      <CommentsSection
+        videoId={video.id}
+        initialData={initialComments}
+        isSignedIn={isSignedIn}
+      />
+
+      <ReportModal
+        open={reportModalOpen}
+        onClose={() => setReportModalOpen(false)}
+        targetType="video"
+        targetId={video.id}
       />
     </div>
   );

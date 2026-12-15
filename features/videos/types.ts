@@ -25,6 +25,8 @@ export interface VideoRecord {
   thumbnail_url: string | null;
   view_count: number | null;
   like_count: number | null;
+  comment_count?: number | null;
+  comments_enabled?: boolean;
   created_at: string;
 }
 
@@ -43,6 +45,8 @@ export interface PublicVideoRow {
   created_at?: string | null;
   view_count?: number | null;
   like_count?: number | null;
+  comment_count?: number | null;
+  comments_enabled?: boolean | null;
   channels?: FeedChannel | FeedChannel[] | null;
 }
 
@@ -80,6 +84,8 @@ export interface WatchVideoData extends FeedVideo {
   channel_id: string;
   storage_key: string;
   playback_url: string | null;
+  commentCount?: number;
+  commentsEnabled?: boolean;
   likedByViewer?: boolean;
   channelSubscriberCount?: number;
   subscribedByViewer?: boolean;
@@ -116,6 +122,7 @@ export interface CreatorVideoRow {
   tags: string[] | null;
   audience: VideoAudience;
   visibility: VideoVisibility;
+  comments_enabled?: boolean | null;
   status: VideoStatus;
   processing_error: string | null;
   thumbnail_url: string | null;
@@ -123,6 +130,7 @@ export interface CreatorVideoRow {
   file_size_bytes: number | null;
   view_count: number | null;
   like_count: number | null;
+  comment_count?: number | null;
   created_at: string;
   updated_at: string | null;
   channels?: FeedChannel | FeedChannel[] | null;
@@ -139,12 +147,14 @@ export interface CreatorVideoItem {
   tags: string[];
   audience: VideoAudience;
   visibility: VideoVisibility;
+  comments_enabled: boolean;
   status: VideoStatus;
   processing_error: string | null;
   thumbnail_url: string | null;
   file_size_bytes: number;
   view_count: number;
   like_count: number;
+  comment_count: number;
   created_at: string;
   updated_at: string | null;
   channel_name: string | null;
@@ -185,6 +195,7 @@ export interface UpdateVideoDetailsInput {
   tags: string[];
   audience: VideoAudience;
   visibility: VideoVisibility;
+  comments_enabled: boolean;
 }
 
 export type UpdateVideoDetailsResult =

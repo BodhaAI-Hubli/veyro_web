@@ -62,6 +62,9 @@ export default function EditVideoForm({ video }: EditVideoFormProps) {
   const [visibility, setVisibility] = useState<VideoVisibility>(
     video.visibility ?? "private",
   );
+  const [commentsEnabled, setCommentsEnabled] = useState(
+    video.comments_enabled !== false,
+  );
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [savedNotice, setSavedNotice] = useState(false);
@@ -84,6 +87,7 @@ export default function EditVideoForm({ video }: EditVideoFormProps) {
           tags,
           audience,
           visibility,
+          comments_enabled: commentsEnabled,
         }),
       });
 
@@ -173,6 +177,25 @@ export default function EditVideoForm({ video }: EditVideoFormProps) {
 
           <VideoTagsInput value={tags} onChange={setTags} />
           <VideoAudienceSelect value={audience} onChange={setAudience} />
+
+          <div className="rounded-control border border-slate-800 bg-veyro-bg p-4">
+            <label className="flex cursor-pointer items-start gap-3">
+              <input
+                type="checkbox"
+                checked={commentsEnabled}
+                onChange={(event) => setCommentsEnabled(event.target.checked)}
+                className="mt-1"
+              />
+              <span>
+                <span className="block text-sm font-medium text-white">
+                  Allow comments on this video
+                </span>
+                <span className="mt-1 block text-xs text-veyro-muted">
+                  When turned off, viewers cannot see or post comments. As the channel owner, you can still review and delete existing comments on the watch page.
+                </span>
+              </span>
+            </label>
+          </div>
         </div>
 
         <div className="space-y-5">
