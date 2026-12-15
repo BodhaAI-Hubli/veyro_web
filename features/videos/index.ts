@@ -12,6 +12,7 @@ export type {
   PublicVideoRow,
   RecordVideoViewResult,
   SearchVideosOptions,
+  ToggleVideoLikeResult,
   UpdateVideoDetailsInput,
   UpdateVideoDetailsResult,
   VideoAudience,
