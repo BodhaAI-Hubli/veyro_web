@@ -4,7 +4,6 @@ import {
   filterAndSortVideos,
   formatCompactCount,
   formatCreatorProcessingError,
-  formatCompactCount,
   formatFixedUtcDate,
   formatLikes,
   formatStorageBytes,

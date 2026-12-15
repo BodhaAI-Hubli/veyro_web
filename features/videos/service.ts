@@ -903,4 +903,4 @@ export async function deleteVideo(videoId: string): Promise<DeleteVideoResult> {
   return { status: "ok", videoId: normalizedId };
 }
 
-export { recordVideoView, toggleVideoLike } from "./engagement";
+export { likeVideo, recordVideoView, unlikeVideo } from "./engagement";
