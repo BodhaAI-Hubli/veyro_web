@@ -1,1 +1,9 @@
-export type { Channel, ChannelSummary, ChannelWithOwner } from "./types";
+export type {
+  Channel,
+  ChannelSummary,
+  ChannelViewerState,
+  ChannelWithOwner,
+  SubscribedChannel,
+  SubscriptionMutationResult,
+  UserSubscriptionsFeedResult,
+} from "./types";

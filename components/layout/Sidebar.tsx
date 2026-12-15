@@ -25,7 +25,7 @@ type NavItem = {
 
 const mainItems: NavItem[] = [
   { label: "Home", href: "/", icon: Home },
-  { label: "Subscriptions", comingSoon: true, icon: ListVideo },
+  { label: "Subscriptions", href: "/subscriptions", icon: ListVideo },
 ];
 
 const accountItems: NavItem[] = [

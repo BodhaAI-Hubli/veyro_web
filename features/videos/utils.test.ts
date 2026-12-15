@@ -2,9 +2,12 @@ import { describe, expect, it } from "vitest";
 import {
   canWatchVideo,
   filterAndSortVideos,
+  formatCompactCount,
   formatCreatorProcessingError,
   formatFixedUtcDate,
+  formatLikes,
   formatStorageBytes,
+  formatSubscribers,
   formatUploadDate,
   formatViews,
   getVideoChannel,
@@ -19,12 +22,28 @@ import {
 import type { FeedVideo } from "./types";
 
 describe("features/videos/utils", () => {
-  it("formats view counts into readable strings", () => {
+  it("formats engagement counts using Indian compact notation", () => {
+    expect(formatCompactCount(null)).toBe("0");
+    expect(formatCompactCount(1_000)).toBe("1K");
+    expect(formatCompactCount(1_200)).toBe("1.2K");
+    expect(formatCompactCount(340_000)).toBe("3.4L");
+    expect(formatCompactCount(12_000_000)).toBe("1.2Cr");
+
     expect(formatViews(null)).toBe("0 views");
     expect(formatViews(-5)).toBe("0 views");
+    expect(formatViews(1)).toBe("1 view");
     expect(formatViews(420)).toBe("420 views");
     expect(formatViews(1_500)).toBe("1.5K views");
-    expect(formatViews(2_300_000)).toBe("2.3M views");
+    expect(formatViews(2_300_000)).toBe("23L views");
+
+    expect(formatLikes(1)).toBe("1 like");
+    expect(formatLikes(340_000)).toBe("3.4L likes");
+
+    expect(formatSubscribers(null)).toBe("0 subscribers");
+    expect(formatSubscribers(1)).toBe("1 subscriber");
+    expect(formatSubscribers(1_000)).toBe("1K subscribers");
+    expect(formatSubscribers(1_500)).toBe("1.5K subscribers");
+    expect(formatSubscribers(2_300_000)).toBe("23L subscribers");
   });
 
   it("formats relative timestamps deterministically with fixed nowMs", () => {

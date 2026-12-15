@@ -43,6 +43,7 @@ export function toFeedVideo(row: PublicVideoRow): FeedVideo {
     thumbnail_url: row.thumbnail_url ?? null,
     created_at: row.created_at ?? "",
     view_count: row.view_count ?? null,
+    like_count: row.like_count ?? null,
     channels: row.channels ?? null,
   };
 }
@@ -56,14 +57,53 @@ export function getVideoChannel(video: FeedVideo): FeedChannel | null {
   return video.channels;
 }
 
-/** Format view count into compact human-readable label (e.g. 1.2K views). */
+function formatScaledUnit(value: number, divisor: number, suffix: string): string {
+  const scaled = (value / divisor).toFixed(1);
+  return `${scaled.endsWith(".0") ? scaled.slice(0, -2) : scaled}${suffix}`;
+}
+
+/**
+ * Format engagement counters using deterministic Indian compact notation
+ * (`K`, `L` for Lakhs, `Cr` for Crores) so SSR and client outputs always match.
+ */
+export function formatCompactCount(value: number | null | undefined): string {
+  const safe =
+    typeof value === "number" && Number.isFinite(value)
+      ? Math.max(0, Math.floor(value))
+      : 0;
+
+  if (safe >= 10_000_000) return formatScaledUnit(safe, 10_000_000, "Cr");
+  if (safe >= 100_000) return formatScaledUnit(safe, 100_000, "L");
+  if (safe >= 1_000) return formatScaledUnit(safe, 1_000, "K");
+
+  return `${safe}`;
+}
+
+/** Format view count into compact Indian notation (e.g. 1.2K views, 3.4L views). */
 export function formatViews(value: number | null | undefined): string {
-  const views = Math.max(0, value ?? 0);
+  const safe =
+    typeof value === "number" && Number.isFinite(value)
+      ? Math.max(0, Math.floor(value))
+      : 0;
+  return `${formatCompactCount(safe)} ${safe === 1 ? "view" : "views"}`;
+}
 
-  if (views >= 1_000_000) return `${(views / 1_000_000).toFixed(1)}M views`;
-  if (views >= 1_000) return `${(views / 1_000).toFixed(1)}K views`;
+/** Format like count into compact Indian notation (e.g. 1.2K likes, 3.4L likes). */
+export function formatLikes(value: number | null | undefined): string {
+  const safe =
+    typeof value === "number" && Number.isFinite(value)
+      ? Math.max(0, Math.floor(value))
+      : 0;
+  return `${formatCompactCount(safe)} ${safe === 1 ? "like" : "likes"}`;
+}
 
-  return `${views} views`;
+/** Format subscriber count into compact Indian notation (e.g. 1.2K subscribers, 3.4L subscribers). */
+export function formatSubscribers(value: number | null | undefined): string {
+  const safe =
+    typeof value === "number" && Number.isFinite(value)
+      ? Math.max(0, Math.floor(value))
+      : 0;
+  return `${formatCompactCount(safe)} ${safe === 1 ? "subscriber" : "subscribers"}`;
 }
 
 const UTC_MONTH_SHORT = [

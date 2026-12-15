@@ -109,3 +109,11 @@ To avoid disrupting the working upload and onboarding flows during the foundatio
 * **Accessibility:** Every icon-only button must use `IconButton` (enforcing `aria-label`) and include visible keyboard focus rings (`focus-visible:ring-2`).
 * **Logging:** `console.log` is disallowed in production code (enforced by ESLint). Use `console.error` / `console.warn` only for genuine runtime diagnostics.
 * **Caching:** Public read services in `features/` use `'use cache'` with `cacheLife(...)`; uncached runtime reads (auth, `cookies()`, `headers()`) must sit inside `<Suspense>` boundaries.
+
+---
+
+## 6. Pre-Launch Operational Notes
+
+* **Subscription rate limiting (`features/channels/rate-limit.ts`):** Subscribe/unsubscribe mutations are limited to `10/min` and `100/day` per user using an in-memory fixed-window map (per server instance, because every subscribe triggers `notify_on_subscription`). Move this rate limiter to a shared store (such as Upstash Redis) before multi-instance production launch.
+* **Subscription notification dedupe follow-up:** Currently unimplemented. Before launch, inspect live `public.notifications` columns and `public.notify_on_subscription()` in Supabase and optionally update `notify_on_subscription()` (`SECURITY DEFINER`) to skip inserting duplicate notifications when the same actor recently notified the same channel owner.
+* **View & like rate limiting (`features/videos/rate-limit.ts`):** View POSTs are rate-limited in memory per cookie hash and per IP hash (using `VIEW_HASH_SECRET`), and like mutations are rate-limited per user. Because in-memory maps are per server instance, move rate limiting to a shared store (such as Upstash Redis) before multi-instance production launch.

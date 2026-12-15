@@ -6,7 +6,7 @@ import { ArrowRight, Film, Upload, Video } from "lucide-react";
 import StudioStorageBar from "@/components/studio/StudioStorageBar";
 import VideoStatusBadge from "@/components/studio/VideoStatusBadge";
 import { EmptyState, ErrorState, Skeleton } from "@/components/ui";
-import { formatUploadDate, formatViews } from "@/features/videos";
+import { formatLikes, formatUploadDate, formatViews } from "@/features/videos";
 import { getCreatorVideos } from "@/features/videos/service";
 
 export const metadata: Metadata = {
@@ -205,6 +205,8 @@ async function StudioOverviewContent() {
                       <span className="capitalize">{video.visibility}</span>
                       <span>·</span>
                       <span>{formatViews(video.view_count)}</span>
+                      <span>·</span>
+                      <span>{formatLikes(video.like_count)}</span>
                       <span>·</span>
                       <span>{formatUploadDate(video.created_at)}</span>
                     </div>

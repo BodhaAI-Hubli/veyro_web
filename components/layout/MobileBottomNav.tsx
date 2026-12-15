@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { useUser } from "@clerk/nextjs";
 import {
   Home,
+  ListVideo,
   Clapperboard,
   Plus,
   CircleUserRound,
@@ -17,6 +18,7 @@ import { Avatar, IconButton } from "@/components/ui";
 
 const navItems = [
   { label: "Home", href: "/", icon: Home },
+  { label: "Subscriptions", href: "/subscriptions", icon: ListVideo },
   { label: "Create", href: "#create", icon: Plus },
   { label: "You", href: "/profile", icon: CircleUserRound },
 ];
@@ -103,7 +105,7 @@ export default function MobileBottomNav() {
         aria-label="Mobile navigation"
         className="fixed inset-x-0 bottom-0 z-50 border-t border-slate-800 bg-veyro-bg/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:hidden"
       >
-        <div className="mx-auto grid h-16 max-w-lg grid-cols-3">
+        <div className="mx-auto grid h-16 max-w-lg grid-cols-4">
           {navItems.map((item) => {
             const Icon = item.icon;
 

@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { Video } from "lucide-react";
 import ChannelSkeleton from "@/components/channels/ChannelSkeleton";
+import SubscribeButton from "@/components/channels/SubscribeButton";
 import VideoCard from "@/components/home/VideoCard";
 import Header from "@/components/layout/Header";
 import MobileBottomNav from "@/components/layout/MobileBottomNav";
@@ -12,7 +13,9 @@ import { Avatar, EmptyState } from "@/components/ui";
 import {
   getChannelByHandle,
   getChannelVideos,
+  getChannelViewerState,
 } from "@/features/channels/service";
+import { formatSubscribers } from "@/features/videos";
 
 type ChannelPageProps = {
   params: Promise<{ handle: string }>;
@@ -70,6 +73,29 @@ export default function ChannelPage({ params }: ChannelPageProps) {
   );
 }
 
+async function ChannelSubscribeAction({
+  channelId,
+  channelProfileId,
+  subscriberCount,
+}: {
+  channelId: string;
+  channelProfileId: string;
+  subscriberCount: number;
+}) {
+  const viewerState = await getChannelViewerState(channelId, channelProfileId);
+
+  return (
+    <SubscribeButton
+      channelId={channelId}
+      initialSubscribed={viewerState.isSubscribed}
+      initialSubscriberCount={subscriberCount}
+      isSignedIn={viewerState.isSignedIn}
+      isOwnChannel={viewerState.isOwnChannel}
+      showSubscriberCount={false}
+    />
+  );
+}
+
 async function ChannelContent({ params }: ChannelPageProps) {
   const { handle } = await params;
   const channel = await getChannelByHandle(handle);
@@ -117,6 +143,8 @@ async function ChannelContent({ params }: ChannelPageProps) {
           <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-veyro-muted">
             <span>@{channel.handle}</span>
             <span aria-hidden="true">·</span>
+            <span>{formatSubscribers(channel.subscriber_count)}</span>
+            <span aria-hidden="true">·</span>
             <span>{videoCountLabel}</span>
           </div>
 
@@ -125,6 +153,16 @@ async function ChannelContent({ params }: ChannelPageProps) {
               {channel.description}
             </p>
           )}
+        </div>
+
+        <div className="shrink-0">
+          <Suspense fallback={<div className="h-9 w-28" aria-hidden="true" />}>
+            <ChannelSubscribeAction
+              channelId={channel.id}
+              channelProfileId={channel.profile_id}
+              subscriberCount={channel.subscriber_count}
+            />
+          </Suspense>
         </div>
       </div>
 
