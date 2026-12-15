@@ -1,0 +1,202 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import PolicyPageShell, {
+  type PolicyTocItem,
+} from "@/components/layout/PolicyPageShell";
+import { BRAND_CONFIG } from "@/config/brand";
+
+const TOC: readonly PolicyTocItem[] = [
+  { id: "data-collected", label: "Data we collect" },
+  { id: "how-used", label: "How we use your data" },
+  { id: "cookies", label: "Cookies we use" },
+  { id: "sharing", label: "Storage providers and sharing" },
+  { id: "retention-deletion", label: "Deletion and account requests" },
+  { id: "privacy-contact", label: "Privacy and grievance contact" },
+];
+
+export async function generateMetadata(): Promise<Metadata> {
+  return {
+    title: `Privacy Policy · ${BRAND_CONFIG.name}`,
+    description: `How ${BRAND_CONFIG.name} collects, stores, and deletes account, channel, video, engagement, and cookie data.`,
+  };
+}
+
+export default function PrivacyPage() {
+  return (
+    <PolicyPageShell
+      title="Privacy Policy"
+      summary={`This policy explains clearly what information ${BRAND_CONFIG.name} actually stores when you browse, sign in, interact, or upload videos—and how you can delete your content or request account deletion.`}
+      toc={TOC}
+    >
+      <section id="data-collected" className="scroll-mt-24 space-y-3">
+        <h2 className="text-lg font-semibold text-white">1. Data we collect</h2>
+        <ul className="list-disc space-y-2 pl-5">
+          <li>
+            <strong className="font-semibold text-white">
+              Account and authentication data:
+            </strong>{" "}
+            When you create an account or sign in, Clerk processes your
+            authentication credentials, email address, and Clerk user ID so we
+            can verify your identity.
+          </li>
+          <li>
+            <strong className="font-semibold text-white">
+              Profile and channel data:
+            </strong>{" "}
+            Your onboarding username, display details, channel name, public
+            handle, channel description, avatar image URL, banner URL, and
+            subscriber count.
+          </li>
+          <li>
+            <strong className="font-semibold text-white">
+              Uploaded videos and metadata:
+            </strong>{" "}
+            Your MP4 video files, thumbnail images, titles, descriptions,
+            categories, languages, tags, audience settings, visibility status
+            (public, unlisted, or private), comment toggle state, and file size
+            in bytes (used to enforce the 2 GB per-creator quota).
+          </li>
+          <li>
+            <strong className="font-semibold text-white">
+              Engagement and safety data:
+            </strong>{" "}
+            Video likes, channel subscriptions, plain-text comments you post,
+            one-per-day video view records (using daily salted hashes rather
+            than storing raw IP addresses), and safety reports you submit.
+          </li>
+        </ul>
+      </section>
+
+      <section id="how-used" className="scroll-mt-24 space-y-3">
+        <h2 className="text-lg font-semibold text-white">
+          2. How we use your data
+        </h2>
+        <p>
+          We use this information strictly to run {BRAND_CONFIG.name}: keeping
+          you signed in, streaming videos to viewers according to your
+          visibility settings, showing accurate view/like/subscriber/comment
+          counts, enforcing the 2 GB creator storage limit, preventing spam and
+          abuse through rate limits, and reviewing user safety or copyright
+          reports.
+        </p>
+      </section>
+
+      <section id="cookies" className="scroll-mt-24 space-y-3">
+        <h2 className="text-lg font-semibold text-white">3. Cookies we use</h2>
+        <p>
+          {BRAND_CONFIG.name} uses only essential and functional first-party
+          cookies—we do not run third-party advertising trackers:
+        </p>
+        <div className="overflow-x-auto rounded-card border border-slate-800 bg-veyro-surface">
+          <table className="w-full border-collapse text-left text-xs sm:text-sm">
+            <thead>
+              <tr className="border-b border-slate-800 text-veyro-muted">
+                <th className="px-4 py-3 font-semibold">Cookie</th>
+                <th className="px-4 py-3 font-semibold">Purpose</th>
+                <th className="px-4 py-3 font-semibold">Lifetime</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-800">
+              <tr>
+                <td className="px-4 py-3 font-mono text-xs text-white">
+                  veyro-language
+                </td>
+                <td className="px-4 py-3">
+                  Stores your selected interface language (for example Kannada,
+                  Hindi, English, Telugu, Tamil, or Marathi).
+                </td>
+                <td className="px-4 py-3 text-veyro-muted">1 year</td>
+              </tr>
+              <tr>
+                <td className="px-4 py-3 font-mono text-xs text-white">
+                  veyro_vid
+                </td>
+                <td className="px-4 py-3">
+                  HttpOnly anonymous token used to count at most one view per
+                  video per day without storing your raw IP address.
+                </td>
+                <td className="px-4 py-3 text-veyro-muted">1 year</td>
+              </tr>
+              <tr>
+                <td className="px-4 py-3 font-mono text-xs text-white">
+                  Clerk session cookies
+                </td>
+                <td className="px-4 py-3">
+                  Essential authentication cookies set by Clerk (such as{" "}
+                  <code className="font-mono text-white">__session</code> and{" "}
+                  <code className="font-mono text-white">__client_uat</code>) to
+                  keep signed-in sessions secure.
+                </td>
+                <td className="px-4 py-3 text-veyro-muted">Session / Clerk</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="sharing" className="scroll-mt-24 space-y-3">
+        <h2 className="text-lg font-semibold text-white">
+          4. Storage providers and sharing
+        </h2>
+        <p>
+          We do not sell personal data. To run the service, data is processed by
+          our core infrastructure providers: Clerk (authentication), Supabase
+          PostgreSQL (profiles, channels, video metadata, comments, likes,
+          subscriptions, and reports), and Backblaze B2 / CDN delivery (video
+          files and thumbnails). Confidential safety reports are restricted to
+          authorized platform administration and are never exposed to other
+          users or creators.
+        </p>
+      </section>
+
+      <section id="retention-deletion" className="scroll-mt-24 space-y-3">
+        <h2 className="text-lg font-semibold text-white">
+          5. Deletion and account requests
+        </h2>
+        <p>
+          Creators can delete any of their videos directly from Creator Studio,
+          which removes the database record and deletes the stored video and
+          thumbnail objects from Backblaze B2. Comment authors and video owners
+          can also delete comments directly on watch pages.
+        </p>
+        <p>
+          To request full deletion of your profile, channel, and account records,
+          email{" "}
+          <a
+            href={`mailto:${BRAND_CONFIG.supportEmail}`}
+            className="text-veyro-coral underline-offset-4 hover:underline"
+          >
+            {BRAND_CONFIG.supportEmail}
+          </a>{" "}
+          from the email address associated with your account. We retain
+          minimal records only where required by law or to prevent repeat abuse.
+        </p>
+      </section>
+
+      <section id="privacy-contact" className="scroll-mt-24 space-y-3">
+        <h2 className="text-lg font-semibold text-white">
+          6. Privacy and grievance contact
+        </h2>
+        <p>
+          Data controller placeholder: {BRAND_CONFIG.legalEntityName},{" "}
+          {BRAND_CONFIG.registeredAddress}. For privacy questions or grievance
+          redressal, see our{" "}
+          <Link
+            href="/contact"
+            className="text-veyro-coral underline-offset-4 hover:underline"
+          >
+            Contact and Grievance page
+          </Link>{" "}
+          or write to{" "}
+          <a
+            href={`mailto:${BRAND_CONFIG.grievanceEmail}`}
+            className="text-veyro-coral underline-offset-4 hover:underline"
+          >
+            {BRAND_CONFIG.grievanceEmail}
+          </a>
+          .
+        </p>
+      </section>
+    </PolicyPageShell>
+  );
+}

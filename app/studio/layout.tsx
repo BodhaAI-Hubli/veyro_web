@@ -3,16 +3,20 @@ import type { ReactNode } from "react";
 import Header from "@/components/layout/Header";
 import Sidebar from "@/components/layout/Sidebar";
 import MobileBottomNav from "@/components/layout/MobileBottomNav";
+import Footer from "@/components/layout/Footer";
 
 export default function StudioLayout({ children }: { children: ReactNode }) {
   return (
-    <div className="min-h-screen bg-veyro-bg text-white">
+    <div className="flex min-h-screen flex-col bg-veyro-bg pb-16 text-white lg:pb-0">
       <Header />
 
-      <div className="flex">
+      <div className="flex flex-1">
         <Sidebar />
 
-        <section className="min-w-0 flex-1">{children}</section>
+        <section className="flex min-w-0 flex-1 flex-col">
+          <div className="flex-1">{children}</div>
+          <Footer />
+        </section>
       </div>
 
       <MobileBottomNav />

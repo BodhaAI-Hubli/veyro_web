@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   CheckCircle2,
@@ -810,9 +811,24 @@ export default function UploadStudio() {
           </aside>
         </div>
 
-        <footer className="mt-8 text-center text-xs text-gray-600">
-          © VEYRO Creator Studio · Watch. Create. Belong.
-        </footer>
+        <div className="mt-8 rounded-card border border-slate-800 bg-veyro-studio px-4 py-3 text-center text-xs leading-5 text-veyro-muted">
+          By uploading a video, you confirm that you own the content or hold all
+          necessary rights and licenses to publish it, and agree to our{" "}
+          <Link
+            href="/copyright"
+            className="font-medium text-veyro-coral underline-offset-4 hover:underline"
+          >
+            Copyright Policy
+          </Link>{" "}
+          and{" "}
+          <Link
+            href="/terms"
+            className="font-medium text-veyro-coral underline-offset-4 hover:underline"
+          >
+            Terms of Service
+          </Link>
+          .
+        </div>
       </div>
     </main>
   );

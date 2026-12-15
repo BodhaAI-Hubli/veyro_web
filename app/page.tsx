@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import Header from "@/components/layout/Header";
 import Sidebar from "@/components/layout/Sidebar";
 import MobileBottomNav from "@/components/layout/MobileBottomNav";
+import Footer from "@/components/layout/Footer";
 import VideoGrid from "@/components/home/VideoGrid";
 import { VideoGridSkeleton } from "@/components/ui";
 import { normalizeSearchQuery } from "@/features/videos";
@@ -22,18 +23,20 @@ export default function HomePage({
   searchParams?: HomeSearchParams;
 }) {
   return (
-    <main className="min-h-screen bg-veyro-bg pb-16 text-white lg:pb-0">
+    <main className="flex min-h-screen flex-col bg-veyro-bg pb-16 text-white lg:pb-0">
       <Header />
 
-      <div className="flex">
+      <div className="flex flex-1">
         <Sidebar />
 
-        <section className="min-w-0 flex-1">
-          <div className="mx-auto max-w-container px-4 py-5 sm:px-6 lg:px-8">
+        <section className="flex min-w-0 flex-1 flex-col">
+          <div className="mx-auto w-full max-w-container flex-1 px-4 py-5 sm:px-6 lg:px-8">
             <Suspense fallback={<VideoGridSkeleton />}>
               <HomeFeed searchParams={searchParams} />
             </Suspense>
           </div>
+
+          <Footer />
         </section>
       </div>
 

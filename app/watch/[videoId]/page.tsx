@@ -5,6 +5,7 @@ import { auth } from "@clerk/nextjs/server";
 import Header from "@/components/layout/Header";
 import MobileBottomNav from "@/components/layout/MobileBottomNav";
 import Sidebar from "@/components/layout/Sidebar";
+import Footer from "@/components/layout/Footer";
 import RelatedVideosList from "@/components/watch/RelatedVideosList";
 import WatchPlaybackShell from "@/components/watch/WatchPlaybackShell";
 import WatchSkeleton from "@/components/watch/WatchSkeleton";
@@ -49,18 +50,20 @@ export async function generateMetadata({
 
 export default function WatchPage({ params }: WatchPageProps) {
   return (
-    <main className="min-h-screen bg-veyro-bg pb-20 text-white lg:pb-8">
+    <main className="flex min-h-screen flex-col bg-veyro-bg pb-20 text-white lg:pb-0">
       <Header />
 
-      <div className="flex">
+      <div className="flex flex-1">
         <Sidebar />
 
-        <section className="min-w-0 flex-1">
-          <div className="mx-auto max-w-container px-4 py-5 sm:px-6 lg:px-8">
+        <section className="flex min-w-0 flex-1 flex-col">
+          <div className="mx-auto w-full max-w-container flex-1 px-4 py-5 sm:px-6 lg:px-8">
             <Suspense fallback={<WatchSkeleton />}>
               <WatchContent params={params} />
             </Suspense>
           </div>
+
+          <Footer />
         </section>
       </div>
 

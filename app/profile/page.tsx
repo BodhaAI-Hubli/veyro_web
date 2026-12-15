@@ -29,6 +29,7 @@ import {
   Globe,
 } from "lucide-react";
 import { Avatar, Button, Modal, Skeleton } from "@/components/ui";
+import Footer from "@/components/layout/Footer";
 
 const sections = [
   {
@@ -373,6 +374,8 @@ export default function ProfilePage() {
           VEYRO · WATCH. CREATE. BELONG.
         </p>
       </div>
+
+      <Footer />
 
       <Modal
         open={confirmSignOut}
