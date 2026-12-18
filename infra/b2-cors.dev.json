@@ -1,7 +1,10 @@
 [
   {
     "corsRuleName": "veyro-browser-upload",
-    "allowedOrigins": ["http://localhost:3000"],
+    "allowedOrigins": [
+      "http://localhost:3000",
+      "https://m00j37lc-3000.inc1.devtunnels.ms"
+    ],
     "allowedOperations": ["s3_put", "s3_get", "s3_head"],
     "allowedHeaders": ["*"],
     "exposeHeaders": ["ETag"],
