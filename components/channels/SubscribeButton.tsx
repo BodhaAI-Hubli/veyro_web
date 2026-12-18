@@ -12,6 +12,7 @@ export interface SubscribeButtonProps {
   isSignedIn: boolean;
   isOwnChannel: boolean;
   showSubscriberCount?: boolean;
+  onSubscriberCountChange?: (subscriberCount: number) => void;
 }
 
 export default function SubscribeButton({
@@ -21,6 +22,7 @@ export default function SubscribeButton({
   isSignedIn,
   isOwnChannel,
   showSubscriberCount = true,
+  onSubscriberCountChange,
 }: SubscribeButtonProps) {
   const router = useRouter();
   const [subscribed, setSubscribed] = useState(initialSubscribed);
@@ -60,6 +62,7 @@ export default function SubscribeButton({
 
     setSubscribed(nextSubscribed);
     setSubscriberCount(optimisticCount);
+    onSubscriberCountChange?.(optimisticCount);
     setPending(true);
     setErrorMessage(null);
 
@@ -77,6 +80,7 @@ export default function SubscribeButton({
       if (!response.ok || typeof payload.subscribed !== "boolean") {
         setSubscribed(prevSubscribed);
         setSubscriberCount(prevCount);
+        onSubscriberCountChange?.(prevCount);
         setErrorMessage(
           payload.error ?? "Could not update subscription. Please try again.",
         );
@@ -86,13 +90,16 @@ export default function SubscribeButton({
 
       setSubscribed(payload.subscribed);
       if (typeof payload.subscriberCount === "number") {
-        setSubscriberCount(Math.max(0, Math.floor(payload.subscriberCount)));
+        const synced = Math.max(0, Math.floor(payload.subscriberCount));
+        setSubscriberCount(synced);
+        onSubscriberCountChange?.(synced);
       }
       setPending(false);
       router.refresh();
     } catch {
       setSubscribed(prevSubscribed);
       setSubscriberCount(prevCount);
+      onSubscriberCountChange?.(prevCount);
       setErrorMessage("Network error while updating subscription.");
       setPending(false);
     }

@@ -14,7 +14,7 @@ interface ExpandableDescriptionProps {
   tags: string[] | null;
 }
 
-const PREVIEW_CHAR_LIMIT = 180;
+const PREVIEW_CHAR_LIMIT = 140;
 
 export default function ExpandableDescription({
   description,
@@ -29,71 +29,87 @@ export default function ExpandableDescription({
 
   const trimmed = description?.trim() ?? "";
   const isLong =
-    trimmed.length > PREVIEW_CHAR_LIMIT || trimmed.split("\n").length > 3;
+    trimmed.length > PREVIEW_CHAR_LIMIT || trimmed.split("\n").length > 2;
   const visibleTags = (tags ?? []).filter(Boolean);
+  const previewTags = visibleTags.slice(0, 3);
   const hasRelativeDate = Boolean(formatFixedUtcDate(createdAt));
+  const hasExtraDetails =
+    isLong || visibleTags.length > previewTags.length || Boolean(category || language);
 
   return (
     <section
       aria-label="Video details"
-      className="mt-4 rounded-card border border-white/[0.07] bg-veyro-surface p-4"
+      className={`mt-4 rounded-card border border-white/[0.07] bg-veyro-surface p-3.5 transition sm:p-4 ${
+        !expanded && hasExtraDetails ? "hover:bg-veyro-surface/85" : ""
+      }`}
     >
-      <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-veyro-secondary">
-        <span className="font-semibold text-white">
-          {formatViews(viewCount)}
-        </span>
-        {uploadDate && (
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-semibold text-white">
+        <span>{formatViews(viewCount)}</span>
+        {hasRelativeDate ? (
           <>
-            <span className="text-veyro-muted">·</span>
-            <span>Uploaded {uploadDate}</span>
+            <span className="text-veyro-muted" aria-hidden="true">
+              ·
+            </span>
+            <span>
+              {expanded && uploadDate ? (
+                <>
+                  {uploadDate} (<TimeAgo dateTime={createdAt} />)
+                </>
+              ) : (
+                <TimeAgo dateTime={createdAt} />
+              )}
+            </span>
           </>
-        )}
-        {hasRelativeDate && (
-          <span className="text-veyro-muted">
-            (<TimeAgo dateTime={createdAt} />)
-          </span>
-        )}
-        {category && (
-          <span className="rounded-pill border border-white/10 bg-veyro-bg/60 px-2.5 py-0.5 text-[11px] text-white">
-            {category}
-          </span>
-        )}
-        {language && (
-          <span className="rounded-pill border border-veyro-gold/30 bg-veyro-gold/10 px-2.5 py-0.5 text-[11px] text-veyro-gold">
-            {language}
-          </span>
-        )}
+        ) : uploadDate ? (
+          <>
+            <span className="text-veyro-muted" aria-hidden="true">
+              ·
+            </span>
+            <span>{uploadDate}</span>
+          </>
+        ) : null}
+
+        {!expanded &&
+          previewTags.map((tag) => (
+            <span key={tag} className="font-medium text-veyro-gold">
+              #{tag}
+            </span>
+          ))}
       </div>
 
       {trimmed ? (
-        <div className="mt-3">
+        <div className="mt-2">
           <p
             className={`whitespace-pre-line text-sm leading-6 text-slate-200 ${
-              !expanded && isLong ? "line-clamp-3" : ""
+              !expanded && isLong ? "line-clamp-2" : ""
             }`}
           >
             {trimmed}
           </p>
-
-          {isLong && (
-            <button
-              type="button"
-              onClick={() => setExpanded((value) => !value)}
-              aria-expanded={expanded}
-              className="mt-2 text-xs font-semibold text-veyro-gold transition hover:text-veyro-coral focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral"
-            >
-              {expanded ? "Show less" : "Show more"}
-            </button>
-          )}
         </div>
       ) : (
-        <p className="mt-3 text-sm text-veyro-muted">
+        <p className="mt-2 text-sm text-veyro-muted">
           No description provided.
         </p>
       )}
 
-      {visibleTags.length > 0 && (
-        <div className="mt-4 flex flex-wrap gap-1.5 border-t border-white/[0.06] pt-3">
+      {expanded && (category || language) && (
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          {category && (
+            <span className="rounded-pill border border-white/10 bg-veyro-bg/60 px-2.5 py-0.5 text-[11px] font-medium text-white">
+              {category}
+            </span>
+          )}
+          {language && (
+            <span className="rounded-pill border border-veyro-gold/30 bg-veyro-gold/10 px-2.5 py-0.5 text-[11px] font-medium text-veyro-gold">
+              {language}
+            </span>
+          )}
+        </div>
+      )}
+
+      {expanded && visibleTags.length > 0 && (
+        <div className="mt-3 flex flex-wrap gap-1.5 border-t border-white/[0.06] pt-3">
           {visibleTags.map((tag) => (
             <span
               key={tag}
@@ -103,6 +119,17 @@ export default function ExpandableDescription({
             </span>
           ))}
         </div>
+      )}
+
+      {hasExtraDetails && (
+        <button
+          type="button"
+          onClick={() => setExpanded((value) => !value)}
+          aria-expanded={expanded}
+          className="mt-2 rounded-sm text-xs font-semibold text-white transition hover:text-veyro-gold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral"
+        >
+          {expanded ? "Show less" : "...more"}
+        </button>
       )}
     </section>
   );

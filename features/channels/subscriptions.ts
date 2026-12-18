@@ -325,6 +325,7 @@ export async function getChannelViewerState(
 export async function getUserSubscriptionsFeed(options?: {
   page?: number;
   pageSize?: number;
+  channelId?: string | null;
 }): Promise<UserSubscriptionsFeedResult> {
   const pageSize = Math.max(1, Math.min(36, Math.floor(options?.pageSize ?? 12)));
   const requestedPage = Math.max(1, Math.floor(options?.page ?? 1));
@@ -334,6 +335,7 @@ export async function getUserSubscriptionsFeed(options?: {
     return {
       status: "unauthenticated",
       channels: [],
+      activeChannelId: null,
       videos: [],
       totalCount: 0,
       page: 1,
@@ -355,6 +357,7 @@ export async function getUserSubscriptionsFeed(options?: {
       return {
         status: "error",
         channels: [],
+        activeChannelId: null,
         videos: [],
         totalCount: 0,
         page: 1,
@@ -368,6 +371,7 @@ export async function getUserSubscriptionsFeed(options?: {
       return {
         status: "ok",
         channels: [],
+        activeChannelId: null,
         videos: [],
         totalCount: 0,
         page: 1,
@@ -389,6 +393,7 @@ export async function getUserSubscriptionsFeed(options?: {
       return {
         status: "error",
         channels: [],
+        activeChannelId: null,
         videos: [],
         totalCount: 0,
         page: 1,
@@ -419,6 +424,7 @@ export async function getUserSubscriptionsFeed(options?: {
       return {
         status: "ok",
         channels: [],
+        activeChannelId: null,
         videos: [],
         totalCount: 0,
         page: 1,
@@ -427,10 +433,17 @@ export async function getUserSubscriptionsFeed(options?: {
       };
     }
 
+    const rawFilterChannelId = options?.channelId?.trim() ?? "";
+    const activeChannelId =
+      isUuid(rawFilterChannelId) && channelIds.includes(rawFilterChannelId)
+        ? rawFilterChannelId
+        : null;
+    const targetChannelIds = activeChannelId ? [activeChannelId] : channelIds;
+
     const { count, error: countError } = await supabase
       .from("videos")
       .select("id", { count: "exact", head: true })
-      .in("channel_id", channelIds)
+      .in("channel_id", targetChannelIds)
       .eq("status", "ready")
       .eq("visibility", "public");
 
@@ -439,6 +452,7 @@ export async function getUserSubscriptionsFeed(options?: {
       return {
         status: "error",
         channels,
+        activeChannelId,
         videos: [],
         totalCount: 0,
         page: 1,
@@ -455,6 +469,7 @@ export async function getUserSubscriptionsFeed(options?: {
       return {
         status: "ok",
         channels,
+        activeChannelId,
         videos: [],
         totalCount: 0,
         page: 1,
@@ -469,7 +484,7 @@ export async function getUserSubscriptionsFeed(options?: {
     const { data: videoRows, error: videoError } = await supabase
       .from("videos")
       .select(PUBLIC_VIDEO_FEED_SELECT)
-      .in("channel_id", channelIds)
+      .in("channel_id", targetChannelIds)
       .eq("status", "ready")
       .eq("visibility", "public")
       .order("created_at", { ascending: false })
@@ -480,6 +495,7 @@ export async function getUserSubscriptionsFeed(options?: {
       return {
         status: "error",
         channels,
+        activeChannelId,
         videos: [],
         totalCount,
         page: currentPage,
@@ -493,6 +509,7 @@ export async function getUserSubscriptionsFeed(options?: {
     return {
       status: "ok",
       channels,
+      activeChannelId,
       videos,
       totalCount,
       page: currentPage,
@@ -504,6 +521,7 @@ export async function getUserSubscriptionsFeed(options?: {
     return {
       status: "error",
       channels: [],
+      activeChannelId: null,
       videos: [],
       totalCount: 0,
       page: 1,

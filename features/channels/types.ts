@@ -55,6 +55,7 @@ export type SubscriptionMutationResult =
 export interface UserSubscriptionsFeedResult {
   status: "ok" | "unauthenticated" | "error";
   channels: SubscribedChannel[];
+  activeChannelId: string | null;
   videos: import("@/features/videos/types").FeedVideo[];
   totalCount: number;
   page: number;

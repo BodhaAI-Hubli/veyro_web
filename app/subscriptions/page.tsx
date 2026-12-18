@@ -1,23 +1,40 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { ChevronLeft, ChevronRight, Compass, ListVideo } from "lucide-react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Compass,
+  LayoutGrid,
+  List,
+  ListVideo,
+  Users,
+} from "lucide-react";
+import ManageSubscriptionsButton from "@/components/channels/ManageSubscriptionsButton";
+import SubscriptionListRow from "@/components/channels/SubscriptionListRow";
 import VideoCard from "@/components/home/VideoCard";
+import Footer from "@/components/layout/Footer";
 import Header from "@/components/layout/Header";
 import MobileBottomNav from "@/components/layout/MobileBottomNav";
 import Sidebar from "@/components/layout/Sidebar";
-import Footer from "@/components/layout/Footer";
-import { Avatar, EmptyState, ErrorState, Skeleton, VideoGridSkeleton } from "@/components/ui";
+import {
+  Avatar,
+  EmptyState,
+  ErrorState,
+  Skeleton,
+  VideoGridSkeleton,
+} from "@/components/ui";
 import { getUserSubscriptionsFeed } from "@/features/channels/service";
-import { formatSubscribers } from "@/features/videos";
 
 export const metadata: Metadata = {
   title: "Subscriptions · VEYRO",
   description: "Latest videos from the channels you follow on VEYRO.",
 };
 
+type SubscriptionsViewMode = "grid" | "list";
+
 type SubscriptionsPageProps = {
-  searchParams: Promise<{ page?: string }>;
+  searchParams: Promise<{ page?: string; channel?: string; view?: string }>;
 };
 
 function parsePageParam(rawPage: string | undefined): number {
@@ -25,18 +42,46 @@ function parsePageParam(rawPage: string | undefined): number {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
 }
 
+function parseViewParam(rawView: string | undefined): SubscriptionsViewMode {
+  return rawView === "list" ? "list" : "grid";
+}
+
+function buildSubscriptionsHref(options: {
+  page?: number;
+  channelId?: string | null;
+  view?: SubscriptionsViewMode;
+}): string {
+  const params = new URLSearchParams();
+  if (options.channelId) {
+    params.set("channel", options.channelId);
+  }
+  if (options.view === "list") {
+    params.set("view", "list");
+  }
+  if (options.page && options.page > 1) {
+    params.set("page", String(options.page));
+  }
+  const query = params.toString();
+  return query ? `/subscriptions?${query}` : "/subscriptions";
+}
+
 function SubscriptionsSkeleton() {
   return (
-    <div className="space-y-8">
-      <div className="space-y-2">
-        <Skeleton className="h-8 w-48" />
-        <Skeleton className="h-4 w-64" />
+    <div className="space-y-7">
+      <div className="flex gap-4 overflow-hidden pb-1">
+        {Array.from({ length: 6 }).map((_, idx) => (
+          <div key={idx} className="flex w-16 shrink-0 flex-col items-center gap-2">
+            <Skeleton rounded="full" className="h-12 w-12" />
+            <Skeleton rounded="sm" className="h-3 w-12" />
+          </div>
+        ))}
       </div>
-      <div className="flex gap-3 overflow-hidden">
-        <Skeleton className="h-24 w-48 shrink-0 rounded-card" />
-        <Skeleton className="h-24 w-48 shrink-0 rounded-card" />
-        <Skeleton className="h-24 w-48 shrink-0 rounded-card" />
+
+      <div className="flex items-center justify-between gap-3">
+        <Skeleton className="h-7 w-32" />
+        <Skeleton className="h-9 w-40" />
       </div>
+
       <VideoGridSkeleton />
     </div>
   );
@@ -47,13 +92,26 @@ async function SubscriptionsContent({
 }: SubscriptionsPageProps) {
   const resolved = await searchParams;
   const page = parsePageParam(resolved.page);
-  const result = await getUserSubscriptionsFeed({ page, pageSize: 12 });
+  const viewMode = parseViewParam(resolved.view);
+  const requestedChannelId = resolved.channel?.trim() || null;
+
+  const result = await getUserSubscriptionsFeed({
+    page,
+    pageSize: 12,
+    channelId: requestedChannelId,
+  });
 
   if (result.status === "unauthenticated") {
     return (
       <div className="mx-auto max-w-xl py-10 text-center">
         <EmptyState
-          icon={<ListVideo size={24} className="text-veyro-muted" aria-hidden="true" />}
+          icon={
+            <ListVideo
+              size={24}
+              className="text-veyro-muted"
+              aria-hidden="true"
+            />
+          }
           title="Sign in to view your subscriptions"
           message="Follow creators across Veyro to get a tailored feed of their latest videos."
         />
@@ -80,13 +138,26 @@ async function SubscriptionsContent({
     );
   }
 
-  const { channels, videos, totalCount, page: currentPage, totalPages } = result;
+  const {
+    channels,
+    activeChannelId,
+    videos,
+    totalCount,
+    page: currentPage,
+    totalPages,
+  } = result;
 
   if (channels.length === 0) {
     return (
       <div className="mx-auto max-w-xl py-10 text-center">
         <EmptyState
-          icon={<Compass size={24} className="text-veyro-muted" aria-hidden="true" />}
+          icon={
+            <Compass
+              size={24}
+              className="text-veyro-muted"
+              aria-hidden="true"
+            />
+          }
           title="No subscriptions yet"
           message="Subscribe to creators you enjoy and their newest public videos will show up right here."
         />
@@ -102,72 +173,193 @@ async function SubscriptionsContent({
     );
   }
 
-  return (
-    <div className="space-y-8">
-      <header>
-        <h1 className="text-2xl font-bold text-white">Subscriptions</h1>
-        <p className="mt-1 text-sm text-veyro-muted">
-          Following {channels.length} {channels.length === 1 ? "channel" : "channels"}
-        </p>
-      </header>
+  const activeChannel = activeChannelId
+    ? (channels.find((channel) => channel.id === activeChannelId) ?? null)
+    : null;
 
-      <section aria-label="Subscribed channels" className="space-y-3">
-        <h2 className="text-sm font-semibold uppercase tracking-[0.12em] text-veyro-muted">
-          Channels
-        </h2>
-        <div className="flex gap-3 overflow-x-auto pb-2">
-          {channels.map((channel) => (
+  return (
+    <div className="space-y-6">
+      {/* YouTube-style top circular avatar filter strip */}
+      <nav
+        aria-label="Filter by subscribed channel"
+        className="flex items-start gap-3 overflow-x-auto border-b border-white/[0.06] pb-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      >
+        <Link
+          href={buildSubscriptionsHref({ view: viewMode })}
+          aria-current={activeChannelId === null ? "page" : undefined}
+          className="group flex w-16 shrink-0 flex-col items-center gap-1.5 rounded-control p-1 text-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral"
+        >
+          <span
+            className={`flex h-12 w-12 items-center justify-center rounded-pill border transition ${
+              activeChannelId === null
+                ? "border-veyro-coral bg-veyro-coral text-white"
+                : "border-white/10 bg-veyro-surface text-veyro-secondary group-hover:border-white/25 group-hover:text-white"
+            }`}
+          >
+            <Users size={18} aria-hidden="true" />
+          </span>
+          <span
+            className={`w-full truncate text-[11px] font-medium ${
+              activeChannelId === null
+                ? "text-white"
+                : "text-veyro-muted group-hover:text-white"
+            }`}
+          >
+            All
+          </span>
+        </Link>
+
+        {channels.map((channel) => {
+          const selected = channel.id === activeChannelId;
+          const nextHref = buildSubscriptionsHref({
+            channelId: selected ? null : channel.id,
+            view: viewMode,
+          });
+
+          return (
             <Link
               key={channel.id}
-              href={`/channel/${encodeURIComponent(channel.handle)}`}
-              className="flex w-56 shrink-0 items-center gap-3 rounded-card border border-white/[0.07] bg-veyro-surface p-3.5 transition hover:border-white/20 hover:bg-veyro-surface-alt focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral"
+              href={nextHref}
+              aria-current={selected ? "page" : undefined}
+              title={channel.channel_name}
+              className="group flex w-16 shrink-0 flex-col items-center gap-1.5 rounded-control p-1 text-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral"
             >
-              <Avatar
-                src={channel.avatar_url}
-                alt={`${channel.channel_name} avatar`}
-                name={channel.channel_name}
-                size="md"
-                ring={!channel.avatar_url}
-              />
-              <div className="min-w-0">
-                <p className="truncate text-sm font-semibold text-white">
-                  {channel.channel_name}
-                </p>
-                <p className="truncate text-xs text-veyro-muted">
-                  @{channel.handle}
-                </p>
-                <p className="mt-0.5 truncate text-[11px] text-veyro-secondary">
-                  {formatSubscribers(channel.subscriber_count)}
-                </p>
-              </div>
+              <span
+                className={`rounded-pill p-0.5 transition ${
+                  selected
+                    ? "ring-2 ring-veyro-coral"
+                    : "ring-1 ring-transparent group-hover:ring-white/25"
+                }`}
+              >
+                <Avatar
+                  src={channel.avatar_url}
+                  alt={`${channel.channel_name} avatar`}
+                  name={channel.channel_name}
+                  size="lg"
+                  ring={!channel.avatar_url}
+                />
+              </span>
+              <span
+                className={`w-full truncate text-[11px] font-medium ${
+                  selected
+                    ? "text-white"
+                    : "text-veyro-muted group-hover:text-white"
+                }`}
+              >
+                {channel.channel_name}
+              </span>
             </Link>
-          ))}
-        </div>
-      </section>
+          );
+        })}
+      </nav>
 
-      <section aria-label="Latest videos from subscribed channels" className="space-y-5">
-        <div className="flex items-center justify-between gap-3">
-          <h2 className="text-lg font-bold text-white">Latest</h2>
-          {totalCount > 0 && (
-            <span className="text-xs text-veyro-muted">
-              {totalCount} {totalCount === 1 ? "video" : "videos"}
-            </span>
-          )}
+      {/* Latest header + Manage + Grid/List toggle */}
+      <section
+        aria-label="Latest videos from subscribed channels"
+        className="space-y-5"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-xl font-bold text-white sm:text-2xl">
+              {activeChannel
+                ? `Latest · ${activeChannel.channel_name}`
+                : "Latest"}
+            </h1>
+
+            {totalCount > 0 && (
+              <span className="rounded-pill border border-white/10 bg-veyro-surface px-2.5 py-0.5 text-xs text-veyro-muted">
+                {totalCount} {totalCount === 1 ? "video" : "videos"}
+              </span>
+            )}
+
+            {activeChannel && (
+              <Link
+                href={buildSubscriptionsHref({ view: viewMode })}
+                className="rounded-pill border border-white/10 px-2.5 py-0.5 text-xs font-medium text-veyro-coral transition hover:border-veyro-coral/40 hover:bg-veyro-coral/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral"
+              >
+                Show all
+              </Link>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2">
+            <ManageSubscriptionsButton channels={channels} />
+
+            <div
+              role="group"
+              aria-label="Layout view"
+              className="inline-flex items-center rounded-pill border border-white/10 bg-veyro-surface p-0.5"
+            >
+              <Link
+                href={buildSubscriptionsHref({
+                  channelId: activeChannelId,
+                  view: "grid",
+                  page: currentPage,
+                })}
+                aria-label="Grid view"
+                aria-current={viewMode === "grid" ? "page" : undefined}
+                className={`inline-flex h-8 w-8 items-center justify-center rounded-pill transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral ${
+                  viewMode === "grid"
+                    ? "bg-white text-veyro-bg"
+                    : "text-veyro-muted hover:text-white"
+                }`}
+              >
+                <LayoutGrid size={16} aria-hidden="true" />
+              </Link>
+
+              <Link
+                href={buildSubscriptionsHref({
+                  channelId: activeChannelId,
+                  view: "list",
+                  page: currentPage,
+                })}
+                aria-label="List view"
+                aria-current={viewMode === "list" ? "page" : undefined}
+                className={`inline-flex h-8 w-8 items-center justify-center rounded-pill transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral ${
+                  viewMode === "list"
+                    ? "bg-white text-veyro-bg"
+                    : "text-veyro-muted hover:text-white"
+                }`}
+              >
+                <List size={16} aria-hidden="true" />
+              </Link>
+            </div>
+          </div>
         </div>
 
         {videos.length === 0 ? (
           <div className="space-y-4 text-center">
             <EmptyState
-              icon={<Compass size={24} className="text-veyro-muted" aria-hidden="true" />}
+              icon={
+                <Compass
+                  size={24}
+                  className="text-veyro-muted"
+                  aria-hidden="true"
+                />
+              }
               title="No public videos yet"
-              message="The channels you follow haven't published any public videos yet."
+              message={
+                activeChannel
+                  ? `${activeChannel.channel_name} has not published any public videos yet.`
+                  : "The channels you follow haven't published any public videos yet."
+              }
             />
             <Link
-              href="/"
+              href={
+                activeChannel
+                  ? buildSubscriptionsHref({ view: viewMode })
+                  : "/"
+              }
               className="inline-flex h-10 items-center justify-center rounded-control border border-white/10 bg-veyro-surface px-5 text-sm font-semibold text-white transition hover:bg-veyro-surface-alt"
             >
-              Browse Home feed
+              {activeChannel ? "Show all subscribed channels" : "Browse Home feed"}
             </Link>
+          </div>
+        ) : viewMode === "list" ? (
+          <div className="mx-auto max-w-4xl space-y-4">
+            {videos.map((video) => (
+              <SubscriptionListRow key={video.id} video={video} />
+            ))}
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-x-5 gap-y-8 min-[480px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
@@ -189,7 +381,11 @@ async function SubscriptionsContent({
           <div className="flex items-center gap-2">
             {currentPage > 1 ? (
               <Link
-                href={`/subscriptions?page=${currentPage - 1}`}
+                href={buildSubscriptionsHref({
+                  channelId: activeChannelId,
+                  view: viewMode,
+                  page: currentPage - 1,
+                })}
                 className="inline-flex h-9 items-center gap-1 rounded-control border border-slate-700 bg-veyro-surface-alt px-3 text-xs font-medium text-white hover:border-slate-500"
               >
                 <ChevronLeft className="h-4 w-4" />
@@ -204,7 +400,11 @@ async function SubscriptionsContent({
 
             {currentPage < totalPages ? (
               <Link
-                href={`/subscriptions?page=${currentPage + 1}`}
+                href={buildSubscriptionsHref({
+                  channelId: activeChannelId,
+                  view: viewMode,
+                  page: currentPage + 1,
+                })}
                 className="inline-flex h-9 items-center gap-1 rounded-control border border-slate-700 bg-veyro-surface-alt px-3 text-xs font-medium text-white hover:border-slate-500"
               >
                 <span>Next</span>

@@ -92,14 +92,14 @@ export default function LikeButton({
   }
 
   return (
-    <div className="flex flex-col items-start gap-1.5 sm:items-end">
+    <div className="flex shrink-0 flex-col items-start gap-1.5">
       <button
         type="button"
         onClick={handleClick}
         disabled={pending}
         aria-pressed={isSignedIn ? liked : undefined}
         aria-label={liked ? "Unlike video" : "Like video"}
-        className={`inline-flex h-9 items-center gap-2 rounded-pill border px-4 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral ${
+        className={`inline-flex h-9 shrink-0 items-center gap-2 rounded-pill border px-4 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral ${
           liked
             ? "border-veyro-coral/60 bg-veyro-coral/15 text-veyro-coral"
             : "border-white/10 bg-veyro-surface text-white hover:border-white/20 hover:bg-veyro-surface-alt"

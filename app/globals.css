@@ -73,18 +73,25 @@ body {
 }
 
 /* VEYRO Video.js theme */
-.vjs-veyro {
+.vjs-veyro.video-js {
   width: 100%;
-  aspect-ratio: 16 / 9;
+  height: 100%;
   background: #000;
   color: #fff;
   font-family: inherit;
 }
 
+.vjs-veyro .vjs-poster img {
+  object-fit: cover;
+}
+
 .vjs-veyro .vjs-big-play-button {
-  background: linear-gradient(135deg, #ff4757, #ffa502);
-  border: 0;
-  border-radius: 999px;
+  display: none;
+}
+
+.vjs-veyro .vjs-control-bar {
+  background: linear-gradient(transparent, rgba(8, 15, 25, 0.92));
+  height: 3.1em;
 }
 
 .vjs-veyro .vjs-play-progress,
@@ -92,6 +99,22 @@ body {
   background: #ff4757;
 }
 
-.vjs-veyro .vjs-control-bar {
-  background: linear-gradient(transparent, rgba(0, 0, 0, 0.9));
+.vjs-veyro .vjs-load-progress {
+  background: rgba(255, 255, 255, 0.25);
+}
+
+.vjs-veyro .vjs-slider {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.vjs-veyro .vjs-menu-button-popup .vjs-menu .vjs-menu-content {
+  background: #111722;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 0.75rem;
+}
+
+.vjs-veyro .vjs-menu li.vjs-selected,
+.vjs-veyro .vjs-menu li.vjs-selected:hover {
+  background: #ff4757;
+  color: #fff;
 }

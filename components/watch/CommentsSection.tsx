@@ -30,6 +30,7 @@ export default function CommentsSection({
   const [page, setPage] = useState(initialData.page);
   const [hasMore, setHasMore] = useState(initialData.hasMore);
   const [body, setBody] = useState("");
+  const [composerFocused, setComposerFocused] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [errorState, setErrorState] = useState<{
@@ -89,6 +90,7 @@ export default function CommentsSection({
         setTotalCount((c) => c + 1);
       }
       setBody("");
+      setComposerFocused(false);
       setSubmitting(false);
     } catch {
       setErrorState({ message: "Network error while posting comment." });
@@ -183,33 +185,48 @@ export default function CommentsSection({
 
       {commentsEnabled &&
         (isSignedIn ? (
-          <form
-            onSubmit={handleSubmit}
-            className="space-y-3 rounded-card border border-white/[0.07] bg-veyro-surface p-4"
-          >
+          <form onSubmit={handleSubmit} className="space-y-3">
             <textarea
               value={body}
+              onFocus={() => setComposerFocused(true)}
               onChange={(event) => setBody(event.target.value)}
-              rows={3}
+              rows={composerFocused || body.length > 0 ? 2 : 1}
               maxLength={MAX_COMMENT_LENGTH}
               placeholder="Add a comment..."
               aria-label="Add a comment"
-              className="w-full resize-y rounded-control border border-slate-700 bg-veyro-bg px-3 py-2.5 text-sm text-white outline-none focus:border-veyro-coral"
+              className="w-full resize-none border-b border-slate-700 bg-transparent px-1 py-2 text-sm text-white placeholder:text-veyro-muted outline-none transition focus:border-veyro-coral"
             />
 
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <span className="text-xs text-veyro-muted">
-                Plain text only · {body.trim().length}/{MAX_COMMENT_LENGTH}
-              </span>
+            {(composerFocused || body.length > 0 || Boolean(errorState)) && (
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <span className="text-xs text-veyro-muted">
+                  Plain text only · {body.trim().length}/{MAX_COMMENT_LENGTH}
+                </span>
 
-              <Button
-                type="submit"
-                size="sm"
-                disabled={submitting || body.trim().length === 0}
-              >
-                {submitting ? "Posting..." : "Comment"}
-              </Button>
-            </div>
+                <div className="flex items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={submitting}
+                    onClick={() => {
+                      setBody("");
+                      setErrorState(null);
+                      setComposerFocused(false);
+                    }}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="submit"
+                    size="sm"
+                    disabled={submitting || body.trim().length === 0}
+                  >
+                    {submitting ? "Posting..." : "Comment"}
+                  </Button>
+                </div>
+              </div>
+            )}
 
             {errorState && (
               <p role="alert" className="text-xs text-veyro-coral">

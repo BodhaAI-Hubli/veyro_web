@@ -6,7 +6,6 @@ import Header from "@/components/layout/Header";
 import MobileBottomNav from "@/components/layout/MobileBottomNav";
 import Sidebar from "@/components/layout/Sidebar";
 import Footer from "@/components/layout/Footer";
-import RelatedVideosList from "@/components/watch/RelatedVideosList";
 import WatchPlaybackShell from "@/components/watch/WatchPlaybackShell";
 import WatchSkeleton from "@/components/watch/WatchSkeleton";
 import { listVideoComments } from "@/features/comments/service";
@@ -94,20 +93,17 @@ async function WatchContent({ params }: WatchPageProps) {
   });
 
   return (
-    <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
-      <WatchPlaybackShell
-        video={video}
-        isPlaybackReady={result.status === "ready"}
-        isSignedIn={Boolean(userId)}
-        channelName={channelName}
-        channelAvatarUrl={channel?.avatar_url ?? null}
-        channelHandle={channelHandle}
-        channelHref={channelHref}
-        uploadDate={uploadDate}
-        initialComments={initialComments}
-      />
-
-      <RelatedVideosList videos={relatedVideos} />
-    </div>
+    <WatchPlaybackShell
+      video={video}
+      isPlaybackReady={result.status === "ready"}
+      isSignedIn={Boolean(userId)}
+      channelName={channelName}
+      channelAvatarUrl={channel?.avatar_url ?? null}
+      channelHandle={channelHandle}
+      channelHref={channelHref}
+      uploadDate={uploadDate}
+      initialComments={initialComments}
+      relatedVideos={relatedVideos}
+    />
   );
 }
