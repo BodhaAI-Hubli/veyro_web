@@ -2,11 +2,17 @@
 
 import { useRef, useState } from "react";
 
+import type { UploadMode } from "../types";
+
 interface FileDropzoneProps {
+  mode?: UploadMode;
   onFileSelect: (file: File) => void;
 }
 
-export default function FileDropzone({ onFileSelect }: FileDropzoneProps) {
+export default function FileDropzone({
+  mode = "video",
+  onFileSelect,
+}: FileDropzoneProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [isDragging, setIsDragging] = useState(false);
 
@@ -62,7 +68,7 @@ export default function FileDropzone({ onFileSelect }: FileDropzoneProps) {
       <input
         ref={inputRef}
         type="file"
-        accept="video/mp4,video/webm,video/quicktime"
+        accept="video/mp4"
         className="hidden"
         onChange={(event) => {
           const file = event.target.files?.[0];
@@ -77,7 +83,9 @@ export default function FileDropzone({ onFileSelect }: FileDropzoneProps) {
       />
 
       <p className="mt-5 text-xs text-gray-500">
-        MP4, WebM, MOV · Maximum 10 GB
+        {mode === "short"
+          ? "H.264 MP4 · Vertical/Square · Up to 60s · Maximum 50 MB"
+          : "H.264 MP4 · Up to 720p · Maximum 100 MB"}
       </p>
     </div>
   );

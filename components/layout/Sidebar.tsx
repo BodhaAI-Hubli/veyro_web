@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   Home,
+  Clapperboard,
   ListVideo,
   Video,
   Upload,
@@ -25,6 +26,7 @@ type NavItem = {
 
 const mainItems: NavItem[] = [
   { label: "Home", href: "/", icon: Home },
+  { label: "Shorts", href: "/shorts", icon: Clapperboard },
   { label: "Subscriptions", href: "/subscriptions", icon: ListVideo },
 ];
 

@@ -13,6 +13,11 @@ import {
   XCircle,
 } from "lucide-react";
 import { captureVideoThumbnail } from "@/features/upload/thumbnail-capture";
+import {
+  probeVideoFileMetadata,
+  validateShortEligibility,
+  type ProbedVideoMetadata,
+} from "@/features/upload/video-metadata";
 
 import UploadStepper from "./UploadStepper";
 import UploadFileStep from "./file/UploadFileStep";
@@ -25,6 +30,7 @@ import {
   INITIAL_UPLOAD_DRAFT,
   UPLOAD_STEPS,
   type UploadDraft,
+  type UploadMode,
   type UploadStep,
 } from "./types";
 
@@ -85,10 +91,25 @@ function clearSavedResume(selectedFile: File | null) {
   }
 }
 
-export default function UploadStudio() {
+const EMPTY_PROBED_METADATA: ProbedVideoMetadata = {
+  durationSeconds: null,
+  width: null,
+  height: null,
+};
+
+export default function UploadStudio({
+  initialMode = "video",
+}: {
+  initialMode?: UploadMode;
+}) {
   const router = useRouter();
+  const [uploadMode, setUploadMode] = useState<UploadMode>(initialMode);
   const [file, setFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState("");
+  const [probedMetadata, setProbedMetadata] = useState<ProbedVideoMetadata>(
+    EMPTY_PROBED_METADATA,
+  );
+  const [probingMetadata, setProbingMetadata] = useState(false);
 
   const [thumbnailFile, setThumbnailFile] = useState<File | null>(null);
   const [thumbnailPreview, setThumbnailPreview] = useState("");
@@ -199,11 +220,35 @@ export default function UploadStudio() {
 
     setPreviewUrl(URL.createObjectURL(selectedFile));
     setFile(selectedFile);
+    setProbedMetadata(EMPTY_PROBED_METADATA);
+    setProbingMetadata(true);
 
     setUploadProgress({
       uploadedBytes: 0,
       totalBytes: 0,
       percentage: 0,
+    });
+
+    void probeVideoFileMetadata(selectedFile).then((meta) => {
+      if (activeVideoFileRef.current !== selectedFile) {
+        return;
+      }
+
+      setProbedMetadata(meta);
+      setProbingMetadata(false);
+
+      if (uploadMode === "short") {
+        const eligibility = validateShortEligibility({
+          fileSizeBytes: selectedFile.size,
+          mimeType: selectedFile.type,
+          durationSeconds: meta.durationSeconds,
+          width: meta.width,
+          height: meta.height,
+        });
+        if (!eligibility.ok) {
+          setError(eligibility.message);
+        }
+      }
     });
 
     void captureVideoThumbnail(selectedFile).then((captured) => {
@@ -250,6 +295,28 @@ export default function UploadStudio() {
     }));
   }
 
+  function handleModeChange(nextMode: UploadMode) {
+    if (isUploading || Boolean(activeVideoId) || Boolean(uploadedVideoId)) {
+      return;
+    }
+
+    setUploadMode(nextMode);
+    setError("");
+
+    if (file && nextMode === "short") {
+      const eligibility = validateShortEligibility({
+        fileSizeBytes: file.size,
+        mimeType: file.type,
+        durationSeconds: probedMetadata.durationSeconds,
+        width: probedMetadata.width,
+        height: probedMetadata.height,
+      });
+      if (!eligibility.ok) {
+        setError(eligibility.message);
+      }
+    }
+  }
+
   function nextStep() {
     setError("");
 
@@ -257,6 +324,24 @@ export default function UploadStudio() {
       if (!file) {
         setError("Please select a video file first.");
         return;
+      }
+
+      if (uploadMode === "short") {
+        if (probingMetadata) {
+          setError("Checking video duration and dimensions. Please wait a second.");
+          return;
+        }
+        const eligibility = validateShortEligibility({
+          fileSizeBytes: file.size,
+          mimeType: file.type,
+          durationSeconds: probedMetadata.durationSeconds,
+          width: probedMetadata.width,
+          height: probedMetadata.height,
+        });
+        if (!eligibility.ok) {
+          setError(eligibility.message);
+          return;
+        }
       }
 
       if (!draft.title.trim()) {
@@ -294,6 +379,8 @@ export default function UploadStudio() {
 
     setFile(null);
     setPreviewUrl("");
+    setProbedMetadata(EMPTY_PROBED_METADATA);
+    setProbingMetadata(false);
     setThumbnailNotice("");
 
     removeThumbnail();
@@ -363,6 +450,24 @@ export default function UploadStudio() {
       return;
     }
 
+    if (uploadMode === "short") {
+      if (probingMetadata) {
+        setError("Checking video duration and dimensions. Please wait a second.");
+        return;
+      }
+      const eligibility = validateShortEligibility({
+        fileSizeBytes: file.size,
+        mimeType: file.type,
+        durationSeconds: probedMetadata.durationSeconds,
+        width: probedMetadata.width,
+        height: probedMetadata.height,
+      });
+      if (!eligibility.ok) {
+        setError(eligibility.message);
+        return;
+      }
+    }
+
     const controller = new AbortController();
     abortControllerRef.current = controller;
 
@@ -388,6 +493,10 @@ export default function UploadStudio() {
           setUploadProgress(progress);
         },
         {
+          isShort: uploadMode === "short",
+          durationSeconds: probedMetadata.durationSeconds,
+          width: probedMetadata.width,
+          height: probedMetadata.height,
           thumbnailFile,
           resumeVideoId: activeVideoId,
           resumeThumbnailStorageKey: activeThumbnailKey,
@@ -451,16 +560,55 @@ export default function UploadStudio() {
     <main className="min-h-full w-full min-w-0 bg-[#0B0F19] px-4 py-6 text-white sm:px-6 lg:px-8">
       <div className="mx-auto max-w-7xl">
         {/* Page heading */}
-        <div className="mb-8">
-          <p className="mb-2 text-sm font-medium tracking-wider text-[#FF4757]">
-            VEYRO CREATOR WORKSPACE
-          </p>
+        <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <p className="mb-2 text-sm font-medium tracking-wider text-[#FF4757]">
+              VEYRO CREATOR WORKSPACE
+            </p>
 
-          <h1 className="text-2xl font-bold sm:text-3xl">Upload video</h1>
+            <h1 className="text-2xl font-bold sm:text-3xl">
+              {uploadMode === "short" ? "Upload Short" : "Upload video"}
+            </h1>
 
-          <p className="mt-2 text-sm text-gray-400">
-            Share your creativity with the VEYRO community.
-          </p>
+            <p className="mt-2 text-sm text-gray-400">
+              {uploadMode === "short"
+                ? "Publish vertical or square H.264 MP4 clips up to 60 seconds."
+                : "Share your creativity with the VEYRO community."}
+            </p>
+          </div>
+
+          <div
+            role="group"
+            aria-label="Upload type"
+            className="inline-flex rounded-pill border border-white/10 bg-[#101521] p-1"
+          >
+            <button
+              type="button"
+              onClick={() => handleModeChange("video")}
+              disabled={isUploading || Boolean(activeVideoId) || Boolean(uploadedVideoId)}
+              aria-pressed={uploadMode === "video"}
+              className={`rounded-pill px-4 py-1.5 text-xs font-semibold transition disabled:opacity-50 ${
+                uploadMode === "video"
+                  ? "bg-veyro-coral text-white"
+                  : "text-veyro-muted hover:text-white"
+              }`}
+            >
+              Regular video
+            </button>
+            <button
+              type="button"
+              onClick={() => handleModeChange("short")}
+              disabled={isUploading || Boolean(activeVideoId) || Boolean(uploadedVideoId)}
+              aria-pressed={uploadMode === "short"}
+              className={`rounded-pill px-4 py-1.5 text-xs font-semibold transition disabled:opacity-50 ${
+                uploadMode === "short"
+                  ? "bg-veyro-coral text-white"
+                  : "text-veyro-muted hover:text-white"
+              }`}
+            >
+              Short (≤60s)
+            </button>
+          </div>
         </div>
 
         <UploadStepper currentStep={step} />
@@ -472,6 +620,7 @@ export default function UploadStudio() {
             {step === "details" && (
               <div className="space-y-8">
                 <UploadFileStep
+                  mode={uploadMode}
                   file={file}
                   previewUrl={previewUrl}
                   onFileSelect={handleFile}
@@ -799,20 +948,38 @@ export default function UploadStudio() {
             )}
 
             <div className="mt-6 border-t border-white/10 pt-5">
-              <h3 className="text-sm font-semibold">Upload guidelines</h3>
+              <h3 className="text-sm font-semibold">
+                {uploadMode === "short" ? "Shorts guidelines" : "Upload guidelines"}
+              </h3>
 
-              <ul className="mt-3 space-y-3 text-xs leading-5 text-gray-400">
-                <li>• Maximum video size: 100 MB</li>
-                <li>• Supported format: MP4 (H.264, up to 720p)</li>
-                <li>• Creator storage cap: 2 GB</li>
-                <li>• Upload content you have rights to use</li>
-              </ul>
+              {uploadMode === "short" ? (
+                <ul className="mt-3 space-y-2.5 text-xs leading-5 text-gray-400">
+                  <li>• Duration: up to 60 seconds</li>
+                  <li>• Orientation: vertical (9:16) or square (1:1)</li>
+                  <li>• Maximum Short size: 50 MB</li>
+                  <li>
+                    • Format: H.264 MP4 (some phones default to HEVC/H.265, which many browsers cannot play)
+                  </li>
+                  <li>
+                    • How to export: set camera to H.264 / &ldquo;Most Compatible&rdquo; or export in CapCut/InShot as MP4 (H.264, 720p, under 50 MB)
+                  </li>
+                  <li>• Creator storage cap: 2 GB total</li>
+                </ul>
+              ) : (
+                <ul className="mt-3 space-y-3 text-xs leading-5 text-gray-400">
+                  <li>• Maximum video size: 100 MB</li>
+                  <li>• Supported format: MP4 (H.264, up to 720p)</li>
+                  <li>• Creator storage cap: 2 GB</li>
+                  <li>• Upload content you have rights to use</li>
+                </ul>
+              )}
             </div>
           </aside>
         </div>
 
         <div className="mt-8 rounded-card border border-slate-800 bg-veyro-studio px-4 py-3 text-center text-xs leading-5 text-veyro-muted">
-          By uploading a video, you confirm that you own the content or hold all
+          By uploading a video or Short, you confirm that you own the content or hold all
+          necessary rights and licenses to publish it, and agree to our{" "}
           necessary rights and licenses to publish it, and agree to our{" "}
           <Link
             href="/copyright"

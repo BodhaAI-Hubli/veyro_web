@@ -41,6 +41,13 @@ export function toFeedVideo(row: PublicVideoRow): FeedVideo {
     language: row.language ?? null,
     tags: row.tags ?? null,
     thumbnail_url: row.thumbnail_url ?? null,
+    duration_seconds:
+      typeof row.duration_seconds === "number" &&
+      Number.isFinite(row.duration_seconds) &&
+      row.duration_seconds > 0
+        ? Math.floor(row.duration_seconds)
+        : null,
+    is_short: Boolean(row.is_short),
     created_at: row.created_at ?? "",
     view_count: row.view_count ?? null,
     like_count: row.like_count ?? null,
@@ -135,6 +142,26 @@ export function formatFixedUtcDate(value: string | null | undefined): string {
   const month = UTC_MONTH_SHORT[date.getUTCMonth()];
   const year = date.getUTCFullYear();
   return `${day} ${month} ${year}`;
+}
+
+/** Format duration seconds into a card badge label (e.g. 0:45, 1:05:02) or null when absent. */
+export function formatDurationBadge(
+  seconds: number | null | undefined,
+): string | null {
+  if (typeof seconds !== "number" || !Number.isFinite(seconds) || seconds <= 0) {
+    return null;
+  }
+
+  const total = Math.floor(seconds);
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const secs = total % 60;
+
+  if (hours > 0) {
+    return `${hours}:${String(minutes).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+  }
+
+  return `${minutes}:${String(secs).padStart(2, "0")}`;
 }
 
 /** Format an ISO timestamp as a relative time string (e.g. 3h ago). */

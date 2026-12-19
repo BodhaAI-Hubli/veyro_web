@@ -42,6 +42,10 @@ export interface PublicVideoRow {
   tags?: string[] | null;
   thumbnail_url?: string | null;
   thumbnail_storage_key?: string | null;
+  duration_seconds?: number | null;
+  is_short?: boolean | null;
+  width?: number | null;
+  height?: number | null;
   created_at?: string | null;
   view_count?: number | null;
   like_count?: number | null;
@@ -62,6 +66,8 @@ export interface FeedVideo {
   language: string | null;
   tags: string[] | null;
   thumbnail_url: string | null;
+  duration_seconds?: number | null;
+  is_short?: boolean;
   created_at: string;
   view_count: number | null;
   like_count: number | null;
@@ -236,3 +242,23 @@ export type LikeVideoResult =
         | "error";
       message: string;
     };
+
+export interface ShortFeedItem extends WatchVideoData {
+  is_short: true;
+  duration_seconds: number | null;
+  width: number | null;
+  height: number | null;
+}
+
+export interface GetPublicShortsResult {
+  status: "ok" | "error";
+  shorts: ShortFeedItem[];
+  page: number;
+  pageSize: number;
+  hasMore: boolean;
+  isSignedIn: boolean;
+}
+
+export type GetShortPlaybackResult =
+  | { status: "ok"; playbackUrl: string }
+  | { status: "not_found" | "error" };

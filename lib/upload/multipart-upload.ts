@@ -28,6 +28,10 @@ export interface MultipartUploadResult {
 }
 
 export interface MultipartUploadOptions {
+  isShort?: boolean;
+  durationSeconds?: number | null;
+  width?: number | null;
+  height?: number | null;
   thumbnailFile?: File | null;
   resumeVideoId?: string | null;
   resumeThumbnailStorageKey?: string | null;
@@ -761,6 +765,10 @@ export async function uploadVideoMultipart(
               originalFilename: file.name,
               mimeType: file.type,
               fileSizeBytes: file.size,
+              isShort: Boolean(options.isShort),
+              durationSeconds: options.durationSeconds ?? null,
+              width: options.width ?? null,
+              height: options.height ?? null,
             }),
           }),
         {

@@ -30,10 +30,10 @@ import {
 } from "./utils";
 
 export const PUBLIC_VIDEO_FEED_SELECT =
-  "id, title, status, visibility, description, category, language, tags, thumbnail_url, thumbnail_storage_key, created_at, view_count, like_count, channels(channel_name, handle, avatar_url)";
+  "id, title, status, visibility, description, category, language, tags, thumbnail_url, thumbnail_storage_key, duration_seconds, is_short, created_at, view_count, like_count, channels(channel_name, handle, avatar_url)";
 
 export const WATCH_VIDEO_SELECT =
-  "id, title, status, visibility, description, category, language, tags, thumbnail_url, thumbnail_storage_key, created_at, view_count, like_count, comment_count, comments_enabled, profile_id, channel_id, storage_key, channels(channel_name, handle, avatar_url, subscriber_count)";
+  "id, title, status, visibility, description, category, language, tags, thumbnail_url, thumbnail_storage_key, duration_seconds, is_short, created_at, view_count, like_count, comment_count, comments_enabled, profile_id, channel_id, storage_key, channels(channel_name, handle, avatar_url, subscriber_count)";
 
 function escapeIlikeTerm(term: string): string {
   return term.replace(/[\\%_]/g, (char) => `\\${char}`);
@@ -50,7 +50,7 @@ function getPublicMediaBaseUrl(): string | null {
   }
 }
 
-function hasB2ServerConfig(): boolean {
+export function hasB2ServerConfig(): boolean {
   return Boolean(
     process.env.B2_ENDPOINT &&
       process.env.B2_REGION &&
@@ -119,6 +119,8 @@ async function fetchPublicFeed(
 
   if (searchTerm) {
     request = request.ilike("title", `%${escapeIlikeTerm(searchTerm)}%`);
+  } else {
+    request = request.eq("is_short", false);
   }
 
   const { data, error } = await request
@@ -150,6 +152,37 @@ export async function getPublicVideos(limit = 12): Promise<VideoQueryResult> {
   cacheTag("public-videos");
 
   return fetchPublicFeed(limit);
+}
+
+/**
+ * Fetch compact Shorts shelf items for the home page (ready + public + is_short = true).
+ */
+export async function getPublicShortsShelf(
+  limit = 8,
+): Promise<VideoQueryResult> {
+  "use cache";
+  cacheLife("minutes");
+  cacheTag("public-videos");
+
+  const safeLimit = Math.max(1, Math.min(12, Math.floor(limit)));
+  const { data, error } = await publicSupabase
+    .from("videos")
+    .select(PUBLIC_VIDEO_FEED_SELECT)
+    .eq("status", "ready")
+    .eq("visibility", "public")
+    .eq("is_short", true)
+    .order("created_at", { ascending: false })
+    .limit(safeLimit);
+
+  if (error) {
+    console.error("VEYRO Shorts shelf query failed:", error.message);
+    return { videos: [], loadError: true };
+  }
+
+  return {
+    videos: await hydrateFeedRows((data ?? []) as PublicVideoRow[]),
+    loadError: false,
+  };
 }
 
 /**
@@ -915,3 +948,4 @@ export async function deleteVideo(videoId: string): Promise<DeleteVideoResult> {
 }
 
 export { likeVideo, recordVideoView, unlikeVideo } from "./engagement";
+export { getPublicShorts, getShortPlaybackUrl } from "./shorts";

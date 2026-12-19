@@ -37,16 +37,14 @@ export default function CreateMenu() {
               <Upload size={18} className="text-veyro-gold" />
               Upload video
             </Link>
-            <div
-              aria-disabled="true"
-              className="flex items-center gap-3 rounded-lg px-3 py-3 text-sm text-slate-500"
+            <Link
+              href="/studio/upload?mode=short"
+              onClick={() => setOpen(false)}
+              className="flex items-center gap-3 rounded-lg px-3 py-3 text-sm text-white hover:bg-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral"
             >
-              <Clapperboard size={18} />
-              <span className="flex-1">Create Short</span>
-              <span className="rounded-pill border border-white/10 px-2 py-0.5 text-[10px] text-veyro-muted">
-                Soon
-              </span>
-            </div>
+              <Clapperboard size={18} className="text-veyro-coral" />
+              Create Short
+            </Link>
           </div>
         </>
       )}

@@ -1,3 +1,10 @@
+import {
+  REGULAR_MAX_SIZE_BYTES,
+  SHORT_MAX_SIZE_BYTES,
+} from "@/features/upload/video-metadata";
+
+export type UploadMode = "video" | "short";
+
 export type UploadStep = "details" | "earnings" | "visibility";
 
 export type VideoVisibility = "private" | "unlisted" | "public";
@@ -37,7 +44,8 @@ export const UPLOAD_STEPS: {
   { id: "visibility", label: "Visibility" },
 ];
 
-export const MAX_VIDEO_SIZE = 100 * 1024 * 1024; // 100MB per MVP budget rule
+export const MAX_VIDEO_SIZE = REGULAR_MAX_SIZE_BYTES; // 100MB per MVP budget rule
+export const MAX_SHORT_SIZE = SHORT_MAX_SIZE_BYTES; // 50MB per Shorts v1 rule
 
 export const ALLOWED_VIDEO_TYPES = ["video/mp4"];
 

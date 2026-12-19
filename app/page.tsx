@@ -4,9 +4,14 @@ import Sidebar from "@/components/layout/Sidebar";
 import MobileBottomNav from "@/components/layout/MobileBottomNav";
 import Footer from "@/components/layout/Footer";
 import VideoGrid from "@/components/home/VideoGrid";
+import ShortsShelf from "@/components/home/ShortsShelf";
 import { VideoGridSkeleton } from "@/components/ui";
 import { normalizeSearchQuery } from "@/features/videos";
-import { getPublicVideos, searchVideos } from "@/features/videos/service";
+import {
+  getPublicShortsShelf,
+  getPublicVideos,
+  searchVideos,
+} from "@/features/videos/service";
 
 export const metadata = {
   title: "VEYRO — Watch, Create, Belong",
@@ -56,15 +61,30 @@ async function HomeFeed({
     : (resolved.search ?? "");
   const searchQuery = normalizeSearchQuery(rawSearch);
 
-  const { videos, loadError } = searchQuery
-    ? await searchVideos(searchQuery, { limit: 24 })
-    : await getPublicVideos(12);
+  if (searchQuery) {
+    const { videos, loadError } = await searchVideos(searchQuery, { limit: 24 });
+    return (
+      <VideoGrid
+        videos={videos}
+        loadError={loadError}
+        searchQuery={searchQuery}
+      />
+    );
+  }
+
+  const [{ videos, loadError }, shortsResult] = await Promise.all([
+    getPublicVideos(12),
+    getPublicShortsShelf(8),
+  ]);
 
   return (
-    <VideoGrid
-      videos={videos}
-      loadError={loadError}
-      searchQuery={searchQuery}
-    />
+    <>
+      <ShortsShelf shorts={shortsResult.videos} />
+      <VideoGrid
+        videos={videos}
+        loadError={loadError}
+        searchQuery=""
+      />
+    </>
   );
 }

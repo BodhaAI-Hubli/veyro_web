@@ -4,6 +4,7 @@ import {
   filterAndSortVideos,
   formatCompactCount,
   formatCreatorProcessingError,
+  formatDurationBadge,
   formatFixedUtcDate,
   formatLikes,
   formatStorageBytes,
@@ -358,5 +359,14 @@ describe("features/videos/utils", () => {
     expect(formatStorageBytes(0)).toBe("0 MB");
     expect(formatStorageBytes(50 * 1024 * 1024)).toBe("50.0 MB");
     expect(formatStorageBytes(2 * 1024 * 1024 * 1024)).toBe("2.00 GB");
+  });
+
+  it("formats duration badges only when duration is positive", () => {
+    expect(formatDurationBadge(null)).toBeNull();
+    expect(formatDurationBadge(0)).toBeNull();
+    expect(formatDurationBadge(9)).toBe("0:09");
+    expect(formatDurationBadge(45)).toBe("0:45");
+    expect(formatDurationBadge(95)).toBe("1:35");
+    expect(formatDurationBadge(3661)).toBe("1:01:01");
   });
 });

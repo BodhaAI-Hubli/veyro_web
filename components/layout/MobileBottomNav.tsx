@@ -18,8 +18,9 @@ import { Avatar, IconButton } from "@/components/ui";
 
 const navItems = [
   { label: "Home", href: "/", icon: Home },
-  { label: "Subscriptions", href: "/subscriptions", icon: ListVideo },
+  { label: "Shorts", href: "/shorts", icon: Clapperboard },
   { label: "Create", href: "#create", icon: Plus },
+  { label: "Subscriptions", href: "/subscriptions", icon: ListVideo },
   { label: "You", href: "/profile", icon: CircleUserRound },
 ];
 
@@ -79,23 +80,26 @@ export default function MobileBottomNav() {
               <ChevronRight size={18} className="text-slate-500" />
             </Link>
 
-            <div
-              aria-disabled="true"
-              className="flex items-center gap-3 rounded-control p-3 opacity-60"
+            <Link
+              href="/studio/upload?mode=short"
+              onClick={() => setCreateOpen(false)}
+              className="flex items-center gap-3 rounded-control p-3 transition hover:bg-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral"
             >
-              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-control bg-slate-800 text-slate-400">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-control bg-veyro-surface-alt text-veyro-coral">
                 <Clapperboard size={22} />
               </span>
 
               <span className="min-w-0 flex-1">
-                <span className="block font-medium text-slate-300">
+                <span className="block font-medium text-white">
                   Create Short
                 </span>
-                <span className="mt-1 block text-xs text-slate-500">
-                  Coming soon
+                <span className="mt-1 block text-xs text-slate-400">
+                  Vertical or square clip up to 60s
                 </span>
               </span>
-            </div>
+
+              <ChevronRight size={18} className="text-slate-500" />
+            </Link>
           </div>
         </div>
       )}
@@ -105,7 +109,7 @@ export default function MobileBottomNav() {
         aria-label="Mobile navigation"
         className="fixed inset-x-0 bottom-0 z-50 border-t border-slate-800 bg-veyro-bg/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:hidden"
       >
-        <div className="mx-auto grid h-16 max-w-lg grid-cols-4">
+        <div className="mx-auto grid h-16 max-w-lg grid-cols-5">
           {navItems.map((item) => {
             const Icon = item.icon;
 
