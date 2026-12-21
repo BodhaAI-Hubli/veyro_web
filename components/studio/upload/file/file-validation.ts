@@ -2,7 +2,7 @@ import { ALLOWED_VIDEO_TYPES, MAX_VIDEO_SIZE } from "../types";
 
 export function validateVideoFile(file: File): string | null {
   if (!ALLOWED_VIDEO_TYPES.includes(file.type)) {
-    return "Please select an MP4 video.";
+    return "Please select an H.264 MP4 video.";
   }
 
   if (file.size <= 0) {

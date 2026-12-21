@@ -1,8 +1,10 @@
 import Image from "next/image";
 import Link from "next/link";
-import { Play } from "lucide-react";
+import { MapPin, Play } from "lucide-react";
 import { Avatar, TimeAgo } from "@/components/ui";
+import { getRegionBySlug } from "@/config/regions";
 import {
+  formatDurationBadge,
   formatFixedUtcDate,
   formatViews,
   getVideoChannel,
@@ -19,6 +21,8 @@ export default function VideoCard({ video }: { video: FeedVideo }) {
     : null;
   const channelName = channel?.channel_name ?? "VEYRO Creator";
   const hasPublishedDate = Boolean(formatFixedUtcDate(video.created_at));
+  const district = getRegionBySlug(video.region);
+  const durationLabel = formatDurationBadge(video.duration_seconds);
 
   return (
     <article className="group min-w-0">
@@ -50,9 +54,11 @@ export default function VideoCard({ video }: { video: FeedVideo }) {
             </div>
           )}
 
-          <span className="absolute bottom-2 right-2 rounded-md bg-black/80 px-2 py-1 text-[10px] font-semibold tracking-wide text-white">
-            VEYRO
-          </span>
+          {durationLabel && (
+            <span className="absolute bottom-2 right-2 rounded-md bg-black/80 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-white">
+              {durationLabel}
+            </span>
+          )}
 
           <div className="absolute inset-0 flex items-center justify-center bg-black/0 transition group-hover:bg-black/20">
             <span className="flex h-12 w-12 items-center justify-center rounded-pill bg-veyro-coral/90 text-white opacity-0 transition group-hover:opacity-100">
@@ -120,10 +126,20 @@ export default function VideoCard({ video }: { video: FeedVideo }) {
             )}
           </p>
 
-          {video.language && (
-            <span className="mt-2 inline-block rounded-md border border-white/10 px-2 py-1 text-[10px] text-veyro-secondary">
-              {video.language}
-            </span>
+          {(video.language || district) && (
+            <div className="mt-2 flex flex-wrap items-center gap-1.5">
+              {video.language && (
+                <span className="inline-block rounded-md border border-white/10 px-2 py-1 text-[10px] text-veyro-secondary">
+                  {video.language}
+                </span>
+              )}
+              {district && (
+                <span className="inline-flex items-center gap-1 rounded-md border border-veyro-gold/25 bg-veyro-gold/10 px-2 py-1 text-[10px] font-medium text-veyro-gold">
+                  <MapPin className="h-2.5 w-2.5" aria-hidden="true" />
+                  <span>{district.nameEn}</span>
+                </span>
+              )}
+            </div>
           )}
         </div>
       </div>

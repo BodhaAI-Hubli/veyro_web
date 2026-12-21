@@ -11,6 +11,7 @@ import MobileSearchBar from "./MobileSearchBar";
 import CreateMenu from "./CreateMenu";
 import NotificationsMenu from "./NotificationsMenu";
 import ProfileMenu from "./ProfileMenu";
+import HeaderRegionChip from "@/components/local/HeaderRegionChip";
 import {
   DEFAULT_LANGUAGE,
   LANGUAGE_CHANGE_EVENT,
@@ -151,6 +152,9 @@ export default function Header() {
               {mobileSearchOpen ? <X size={21} /> : <Search size={21} />}
             </IconButton>
           </div>
+
+          {/* Local Karnataka quick chip */}
+          <HeaderRegionChip />
 
           {/* Desktop language selector */}
           <div className="hidden h-10 shrink-0 items-center gap-1 rounded-pill border border-slate-700 bg-veyro-surface px-2 lg:flex">

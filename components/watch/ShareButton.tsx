@@ -7,9 +7,10 @@ import { shareOrCopyLink } from "./watch-player-utils";
 interface ShareButtonProps {
   videoId: string;
   title: string;
+  path?: string;
 }
 
-export default function ShareButton({ videoId, title }: ShareButtonProps) {
+export default function ShareButton({ videoId, title, path }: ShareButtonProps) {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [justCopied, setJustCopied] = useState(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -35,10 +36,11 @@ export default function ShareButton({ videoId, title }: ShareButtonProps) {
   }
 
   async function handleShare() {
+    const targetPath = path ?? `/watch/${videoId}`;
     const shareUrl =
       typeof window !== "undefined"
-        ? `${window.location.origin}/watch/${videoId}`
-        : `/watch/${videoId}`;
+        ? `${window.location.origin}${targetPath}`
+        : targetPath;
 
     const outcome = await shareOrCopyLink({
       title,

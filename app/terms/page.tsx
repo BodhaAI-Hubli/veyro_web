@@ -120,14 +120,19 @@ export default function TermsPage() {
           To keep {BRAND_CONFIG.name} reliable for creators on everyday
           connections, each creator account includes up to{" "}
           <strong className="font-semibold text-white">2 GB</strong> of total
-          video storage across active and draft uploads. Individual uploads must
-          be <strong className="font-semibold text-white">MP4 (H.264)</strong>{" "}
+          video storage across active and draft uploads (including Shorts).
+          Regular uploads must be{" "}
+          <strong className="font-semibold text-white">MP4 (H.264)</strong>{" "}
           files up to{" "}
           <strong className="font-semibold text-white">100 MB</strong> and{" "}
-          <strong className="font-semibold text-white">720p</strong> resolution,
-          and custom thumbnails (JPG, PNG, or WebP) are limited to{" "}
+          <strong className="font-semibold text-white">720p</strong> resolution;{" "}
+          <strong className="font-semibold text-white">Shorts</strong> must be
+          vertical or square MP4 (H.264) files up to{" "}
+          <strong className="font-semibold text-white">60 seconds</strong> and{" "}
+          <strong className="font-semibold text-white">50 MB</strong>; and
+          custom thumbnails (JPG, PNG, or WebP) are limited to{" "}
           <strong className="font-semibold text-white">2 MB</strong>. Deleting a
-          video in Creator Studio frees up that space immediately.
+          video or Short in Creator Studio frees up that space immediately.
         </p>
       </section>
 

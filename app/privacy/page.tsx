@@ -64,6 +64,15 @@ export default function PrivacyPage() {
             one-per-day video view records (using daily salted hashes rather
             than storing raw IP addresses), and safety reports you submit.
           </li>
+          <li>
+            <strong>Optional Karnataka district tags &amp; local feed preference:</strong>{" "}
+            creators may optionally choose a Karnataka district for their
+            channel or individual videos. When a viewer taps{" "}
+            <em>Use my location</em>, your browser calculates the nearest
+            Karnataka district strictly on-device and saves only that district
+            slug in a cookie—raw GPS coordinates are never transmitted to or
+            stored on our servers.
+          </li>
         </ul>
       </section>
 
@@ -104,6 +113,19 @@ export default function PrivacyPage() {
                 <td className="px-4 py-3">
                   Stores your selected interface language (for example Kannada,
                   Hindi, English, Telugu, Tamil, or Marathi).
+                </td>
+                <td className="px-4 py-3 text-veyro-muted">1 year</td>
+              </tr>
+              <tr>
+                <td className="px-4 py-3 font-mono text-xs text-white">
+                  veyro-region
+                </td>
+                <td className="px-4 py-3">
+                  Stores only your selected Karnataka district slug (for example{" "}
+                  <code className="font-mono text-white">mysuru</code> or{" "}
+                  <code className="font-mono text-white">bengaluru-urban</code>
+                  ) for the Near you and Local feeds, even when signed out. No
+                  GPS coordinates or personal data are stored.
                 </td>
                 <td className="px-4 py-3 text-veyro-muted">1 year</td>
               </tr>

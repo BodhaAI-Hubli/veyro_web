@@ -1,5 +1,6 @@
 import { cacheLife, cacheTag, revalidatePath, revalidateTag } from "next/cache";
 import { auth } from "@clerk/nextjs/server";
+import { KARNATAKA_DISTRICT_SLUGS, getRegionBySlug } from "@/config/regions";
 import type { Channel } from "@/features/channels/types";
 import { publicSupabase } from "@/lib/supabase/public";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
@@ -11,7 +12,10 @@ import type {
   DeleteVideoResult,
   FeedVideo,
   GetCreatorVideoByIdResult,
+  GetLocalFeedResult,
   GetVideoByIdResult,
+  LocalFeedTier,
+  LocalFeedVideo,
   PublicVideoRow,
   SearchVideosOptions,
   UpdateVideoDetailsResult,
@@ -30,10 +34,10 @@ import {
 } from "./utils";
 
 export const PUBLIC_VIDEO_FEED_SELECT =
-  "id, title, status, visibility, description, category, language, tags, thumbnail_url, thumbnail_storage_key, created_at, view_count, like_count, channels(channel_name, handle, avatar_url)";
+  "id, title, status, visibility, description, category, language, region, tags, thumbnail_url, thumbnail_storage_key, duration_seconds, is_short, created_at, view_count, like_count, channels(channel_name, handle, avatar_url)";
 
 export const WATCH_VIDEO_SELECT =
-  "id, title, status, visibility, description, category, language, tags, thumbnail_url, thumbnail_storage_key, created_at, view_count, like_count, comment_count, comments_enabled, profile_id, channel_id, storage_key, channels(channel_name, handle, avatar_url, subscriber_count)";
+  "id, title, status, visibility, description, category, language, region, tags, thumbnail_url, thumbnail_storage_key, duration_seconds, is_short, created_at, view_count, like_count, comment_count, comments_enabled, profile_id, channel_id, storage_key, channels(channel_name, handle, avatar_url, subscriber_count)";
 
 function escapeIlikeTerm(term: string): string {
   return term.replace(/[\\%_]/g, (char) => `\\${char}`);
@@ -50,7 +54,7 @@ function getPublicMediaBaseUrl(): string | null {
   }
 }
 
-function hasB2ServerConfig(): boolean {
+export function hasB2ServerConfig(): boolean {
   return Boolean(
     process.env.B2_ENDPOINT &&
       process.env.B2_REGION &&
@@ -119,6 +123,8 @@ async function fetchPublicFeed(
 
   if (searchTerm) {
     request = request.ilike("title", `%${escapeIlikeTerm(searchTerm)}%`);
+  } else {
+    request = request.eq("is_short", false);
   }
 
   const { data, error } = await request
@@ -153,6 +159,37 @@ export async function getPublicVideos(limit = 12): Promise<VideoQueryResult> {
 }
 
 /**
+ * Fetch compact Shorts shelf items for the home page (ready + public + is_short = true).
+ */
+export async function getPublicShortsShelf(
+  limit = 8,
+): Promise<VideoQueryResult> {
+  "use cache";
+  cacheLife("minutes");
+  cacheTag("public-videos");
+
+  const safeLimit = Math.max(1, Math.min(12, Math.floor(limit)));
+  const { data, error } = await publicSupabase
+    .from("videos")
+    .select(PUBLIC_VIDEO_FEED_SELECT)
+    .eq("status", "ready")
+    .eq("visibility", "public")
+    .eq("is_short", true)
+    .order("created_at", { ascending: false })
+    .limit(safeLimit);
+
+  if (error) {
+    console.error("VEYRO Shorts shelf query failed:", error.message);
+    return { videos: [], loadError: true };
+  }
+
+  return {
+    videos: await hydrateFeedRows((data ?? []) as PublicVideoRow[]),
+    loadError: false,
+  };
+}
+
+/**
  * Search public ready videos by title. Falls back to the default public feed
  * when the search query is empty.
  */
@@ -172,6 +209,166 @@ export async function searchVideos(
   }
 
   return fetchPublicFeed(limit, query);
+}
+
+const MAX_LOCAL_PAGE_SIZE = 20;
+
+interface TaggedLocalRow {
+  row: PublicVideoRow;
+  localTier: LocalFeedTier;
+}
+
+async function queryLocalTierRows(
+  regions: readonly string[],
+  limit: number,
+): Promise<{ rows: PublicVideoRow[]; error: boolean }> {
+  if (regions.length === 0) {
+    return { rows: [], error: false };
+  }
+
+  let query = publicSupabase
+    .from("videos")
+    .select(PUBLIC_VIDEO_FEED_SELECT)
+    .eq("status", "ready")
+    .eq("visibility", "public")
+    .eq("is_short", false);
+
+  query =
+    regions.length === 1
+      ? query.eq("region", regions[0])
+      : query.in("region", [...regions]);
+
+  const { data, error } = await query
+    .order("created_at", { ascending: false })
+    .limit(limit);
+
+  if (error) {
+    console.error("[VEYRO] Local feed tier query failed:", error.message);
+    return { rows: [], error: true };
+  }
+
+  return { rows: (data ?? []) as PublicVideoRow[], error: false };
+}
+
+async function getCachedLocalFeed(
+  regionSlug: string,
+  page: number,
+  pageSize: number,
+): Promise<GetLocalFeedResult> {
+  "use cache";
+  cacheLife("minutes");
+  cacheTag("public-videos", `local-${regionSlug}`);
+
+  const district = getRegionBySlug(regionSlug);
+  if (!district) {
+    return {
+      region: null,
+      videos: [],
+      hasMore: false,
+      loadError: false,
+      tierCounts: { district: 0, neighbor: 0, karnataka: 0 },
+    };
+  }
+
+  const neighborSlugs = district.neighbors;
+  const excludeSet = new Set<string>([district.slug, ...neighborSlugs]);
+  const otherDistrictSlugs = KARNATAKA_DISTRICT_SLUGS.filter(
+    (slug) => !excludeSet.has(slug),
+  );
+
+  const fetchWindow = Math.min(200, page * pageSize + 1);
+
+  const [tier1, tier2, tier3] = await Promise.all([
+    queryLocalTierRows([district.slug], fetchWindow),
+    queryLocalTierRows(neighborSlugs, fetchWindow),
+    queryLocalTierRows(otherDistrictSlugs, fetchWindow),
+  ]);
+
+  if (tier1.error && tier2.error && tier3.error) {
+    return {
+      region: district.slug,
+      videos: [],
+      hasMore: false,
+      loadError: true,
+      tierCounts: { district: 0, neighbor: 0, karnataka: 0 },
+    };
+  }
+
+  const seenIds = new Set<string>();
+  const combined: TaggedLocalRow[] = [];
+  const tierCounts = { district: 0, neighbor: 0, karnataka: 0 };
+
+  const appendTier = (rows: PublicVideoRow[], tier: LocalFeedTier) => {
+    for (const row of rows) {
+      if (seenIds.has(row.id)) continue;
+      seenIds.add(row.id);
+      combined.push({ row, localTier: tier });
+      tierCounts[tier] += 1;
+    }
+  };
+
+  appendTier(tier1.rows, "district");
+  appendTier(tier2.rows, "neighbor");
+  appendTier(tier3.rows, "karnataka");
+
+  const start = (page - 1) * pageSize;
+  const end = start + pageSize;
+  const sliced = combined.slice(start, end);
+  const hasMore = combined.length > end;
+
+  const hydrated = await hydrateFeedRows(sliced.map((entry) => entry.row));
+  const videos: LocalFeedVideo[] = hydrated.map((video, index) => ({
+    ...video,
+    localTier: sliced[index]?.localTier ?? "karnataka",
+  }));
+
+  return {
+    region: district.slug,
+    videos,
+    hasMore,
+    loadError: tier1.error || tier2.error || tier3.error,
+    tierCounts,
+  };
+}
+
+/**
+ * Fetch the hyper-local Karnataka video feed ordered by:
+ * 1) selected district, 2) neighboring districts, 3) rest of Karnataka.
+ * Cookie reading happens strictly outside this cached function inside Suspense.
+ */
+export async function getLocalFeed(
+  rawRegionSlug: string | null | undefined,
+  options?: { page?: number; pageSize?: number },
+): Promise<GetLocalFeedResult> {
+  const district = getRegionBySlug(rawRegionSlug);
+  if (!district) {
+    return {
+      region: null,
+      videos: [],
+      hasMore: false,
+      loadError: false,
+      tierCounts: { district: 0, neighbor: 0, karnataka: 0 },
+    };
+  }
+
+  const pageSize = Math.max(
+    1,
+    Math.min(MAX_LOCAL_PAGE_SIZE, Math.floor(options?.pageSize ?? 12)),
+  );
+  const page = Math.max(1, Math.floor(options?.page ?? 1));
+
+  return getCachedLocalFeed(district.slug, page, pageSize);
+}
+
+/**
+ * Fetch the compact "Near you" home shelf for a viewer's chosen district.
+ */
+export async function getNearYouVideos(
+  rawRegionSlug: string | null | undefined,
+  limit = 4,
+): Promise<GetLocalFeedResult> {
+  const safeLimit = Math.max(1, Math.min(MAX_LOCAL_PAGE_SIZE, Math.floor(limit)));
+  return getLocalFeed(rawRegionSlug, { page: 1, pageSize: safeLimit });
 }
 
 /**
@@ -401,7 +598,7 @@ async function checkViewerLikedVideo(
 }
 
 const CREATOR_VIDEO_SELECT =
-  "id, profile_id, channel_id, title, description, category, language, tags, audience, visibility, comments_enabled, status, processing_error, thumbnail_url, thumbnail_storage_key, file_size_bytes, view_count, like_count, comment_count, created_at, updated_at, channels(channel_name, handle, avatar_url)";
+  "id, profile_id, channel_id, title, description, category, language, region, tags, audience, visibility, comments_enabled, status, processing_error, thumbnail_url, thumbnail_storage_key, file_size_bytes, view_count, like_count, comment_count, created_at, updated_at, channels(channel_name, handle, avatar_url)";
 
 const EMPTY_STATUS_COUNTS: CreatorVideosStatusCounts = {
   total: 0,
@@ -416,8 +613,16 @@ export function revalidateVideoCaches(options: {
   videoId?: string | null;
   channelId?: string | null;
   channelHandle?: string | null;
+  region?: string | null;
+  previousRegion?: string | null;
 }): void {
   revalidateTag("public-videos", { expire: 0 });
+  if (options.region) {
+    revalidateTag(`local-${options.region}`, { expire: 0 });
+  }
+  if (options.previousRegion && options.previousRegion !== options.region) {
+    revalidateTag(`local-${options.previousRegion}`, { expire: 0 });
+  }
   if (options.videoId) {
     revalidateTag(`video-${options.videoId}`, { expire: 0 });
     revalidatePath(`/watch/${options.videoId}`);
@@ -431,6 +636,7 @@ export function revalidateVideoCaches(options: {
     revalidatePath(`/channel/${options.channelHandle}`);
   }
   revalidatePath("/");
+  revalidatePath("/local");
   revalidatePath("/search");
   revalidatePath("/studio");
   revalidatePath("/studio/videos");
@@ -460,6 +666,7 @@ async function hydrateCreatorVideo(row: CreatorVideoRow): Promise<CreatorVideoIt
     description: typeof row.description === "string" ? row.description : "",
     category: row.category ?? null,
     language: row.language ?? null,
+    region: row.region ?? null,
     tags: Array.isArray(row.tags) ? row.tags : [],
     audience: row.audience,
     visibility: row.visibility,
@@ -526,7 +733,7 @@ async function getAuthenticatedCreatorContext(): Promise<CreatorContextResult> {
     const { data: channel, error: channelError } = await supabase
       .from("channels")
       .select(
-        "id, profile_id, channel_name, handle, description, avatar_url, banner_url, subscriber_count",
+        "id, profile_id, channel_name, handle, description, avatar_url, banner_url, subscriber_count, region",
       )
       .eq("profile_id", profileId)
       .maybeSingle();
@@ -757,6 +964,7 @@ export async function updateVideoDetails(
       description: validation.data.description || "",
       category: validation.data.category,
       language: validation.data.language,
+      region: validation.data.region,
       tags: Array.isArray(validation.data.tags) ? validation.data.tags : [],
       audience: validation.data.audience,
       visibility: validation.data.visibility,
@@ -782,6 +990,7 @@ export async function updateVideoDetails(
     videoId: normalizedId,
     channelId: hydrated.channel_id,
     channelHandle: hydrated.channel_handle ?? channel?.handle ?? null,
+    region: hydrated.region,
   });
 
   return { status: "ok", video: hydrated };
@@ -915,3 +1124,4 @@ export async function deleteVideo(videoId: string): Promise<DeleteVideoResult> {
 }
 
 export { likeVideo, recordVideoView, unlikeVideo } from "./engagement";
+export { getPublicShorts, getShortPlaybackUrl } from "./shorts";

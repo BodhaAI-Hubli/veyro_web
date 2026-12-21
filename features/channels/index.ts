@@ -5,5 +5,6 @@ export type {
   ChannelWithOwner,
   SubscribedChannel,
   SubscriptionMutationResult,
+  UpdateChannelRegionResult,
   UserSubscriptionsFeedResult,
 } from "./types";

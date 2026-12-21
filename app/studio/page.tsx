@@ -3,6 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { Suspense } from "react";
 import { ArrowRight, Film, Upload, Video } from "lucide-react";
+import StudioDefaultRegionCard from "@/components/studio/StudioDefaultRegionCard";
 import StudioStorageBar from "@/components/studio/StudioStorageBar";
 import VideoStatusBadge from "@/components/studio/VideoStatusBadge";
 import { EmptyState, ErrorState, Skeleton } from "@/components/ui";
@@ -146,6 +147,8 @@ async function StudioOverviewContent() {
           </p>
         </div>
       </section>
+
+      <StudioDefaultRegionCard initialRegion={result.channel?.region ?? null} />
 
       <section className="rounded-card border border-slate-800 bg-veyro-surface p-5">
         <div className="mb-4 flex items-center justify-between gap-3">

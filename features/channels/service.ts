@@ -1,11 +1,14 @@
-import { cacheLife, cacheTag } from "next/cache";
+import { cacheLife, cacheTag, revalidatePath, revalidateTag } from "next/cache";
+import { auth } from "@clerk/nextjs/server";
+import { normalizeRegionInput } from "@/config/regions";
 import { publicSupabase } from "@/lib/supabase/public";
+import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { isUuid, type PublicVideoRow, type VideoQueryResult } from "@/features/videos";
 import {
   PUBLIC_VIDEO_FEED_SELECT,
   hydrateFeedRows,
 } from "@/features/videos/service";
-import type { Channel } from "./types";
+import type { Channel, UpdateChannelRegionResult } from "./types";
 
 function normalizeChannelHandle(rawHandle: string): string {
   let decoded = rawHandle;
@@ -35,7 +38,7 @@ export async function getChannelByHandle(
   const { data, error } = await publicSupabase
     .from("channels")
     .select(
-      "id, profile_id, channel_name, handle, description, avatar_url, banner_url, subscriber_count",
+      "id, profile_id, channel_name, handle, description, avatar_url, banner_url, subscriber_count, region",
     )
     .eq("handle", normalized)
     .maybeSingle();
@@ -94,3 +97,134 @@ export {
   subscribeToChannel,
   unsubscribeFromChannel,
 } from "./subscriptions";
+
+/**
+ * Return the signed-in creator's default channel district (`channels.region`),
+ * or null when unauthenticated or unset.
+ */
+export async function getMyChannelDefaultRegion(): Promise<string | null> {
+  const { userId } = await auth();
+  if (!userId) return null;
+
+  try {
+    const supabase = await createServerSupabaseClient();
+    const { data: profile } = await supabase
+      .from("profiles")
+      .select("id")
+      .eq("clerk_user_id", userId)
+      .maybeSingle();
+
+    const profileId = (profile as { id?: string } | null)?.id ?? null;
+    if (!profileId) return null;
+
+    const { data: channel } = await supabase
+      .from("channels")
+      .select("region")
+      .eq("profile_id", profileId)
+      .maybeSingle();
+
+    const region = (channel as { region?: string | null } | null)?.region ?? null;
+    return normalizeRegionInput(region).ok
+      ? (normalizeRegionInput(region) as { ok: true; region: string | null }).region
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Update the signed-in creator's default Karnataka district (`channels.region`).
+ */
+export async function updateChannelRegion(
+  rawRegion: unknown,
+): Promise<UpdateChannelRegionResult> {
+  const normalized = normalizeRegionInput(rawRegion);
+  if (!normalized.ok) {
+    return { status: "invalid", message: normalized.message };
+  }
+
+  const { userId } = await auth();
+  if (!userId) {
+    return {
+      status: "unauthenticated",
+      message: "Please sign in to update your channel.",
+    };
+  }
+
+  try {
+    const supabase = await createServerSupabaseClient();
+    const { data: profile, error: profileError } = await supabase
+      .from("profiles")
+      .select("id")
+      .eq("clerk_user_id", userId)
+      .maybeSingle();
+
+    const profileId = (profile as { id?: string } | null)?.id ?? null;
+    if (profileError || !profileId) {
+      return {
+        status: "no_channel",
+        message: "Complete onboarding before editing channel settings.",
+      };
+    }
+
+    const { data: channel, error: channelError } = await supabase
+      .from("channels")
+      .select("id, handle, region")
+      .eq("profile_id", profileId)
+      .maybeSingle();
+
+    const typedChannel = channel as {
+      id?: string;
+      handle?: string;
+      region?: string | null;
+    } | null;
+
+    if (channelError || !typedChannel?.id) {
+      return {
+        status: "no_channel",
+        message: "Create a channel before setting a default district.",
+      };
+    }
+
+    const { error: updateError } = await supabase
+      .from("channels")
+      .update({ region: normalized.region })
+      .eq("id", typedChannel.id)
+      .eq("profile_id", profileId);
+
+    if (updateError) {
+      console.error("[VEYRO] Channel region update failed:", updateError.message);
+      return {
+        status: "error",
+        message: "Could not save your channel district.",
+      };
+    }
+
+    revalidatePath("/studio");
+    revalidatePath("/studio/upload");
+    revalidatePath("/local");
+    revalidateTag("public-videos", { expire: 0 });
+    if (typedChannel.handle) {
+      revalidatePath(`/channel/${typedChannel.handle}`);
+      revalidateTag(`channel-${typedChannel.handle}`, { expire: 0 });
+    }
+    if (typedChannel.region) {
+      revalidateTag(`local-${typedChannel.region}`, { expire: 0 });
+    }
+    if (normalized.region) {
+      revalidateTag(`local-${normalized.region}`, { expire: 0 });
+    }
+
+    return {
+      status: "ok",
+      channelId: typedChannel.id,
+      region: normalized.region,
+    };
+  } catch (error) {
+    console.error("[VEYRO] Channel region update threw:", error);
+    return {
+      status: "error",
+      message: "Could not save your channel district.",
+    };
+  }
+}

@@ -3,10 +3,14 @@
 import { useRef, useState } from "react";
 
 interface FileDropzoneProps {
+  preferShort?: boolean;
   onFileSelect: (file: File) => void;
 }
 
-export default function FileDropzone({ onFileSelect }: FileDropzoneProps) {
+export default function FileDropzone({
+  preferShort = false,
+  onFileSelect,
+}: FileDropzoneProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [isDragging, setIsDragging] = useState(false);
 
@@ -48,7 +52,7 @@ export default function FileDropzone({ onFileSelect }: FileDropzoneProps) {
       </h3>
 
       <p className="mt-2 text-sm text-gray-500">
-        Select a video from your computer.
+        Select an MP4 video from your device.
       </p>
 
       <button
@@ -62,7 +66,7 @@ export default function FileDropzone({ onFileSelect }: FileDropzoneProps) {
       <input
         ref={inputRef}
         type="file"
-        accept="video/mp4,video/webm,video/quicktime"
+        accept="video/mp4"
         className="hidden"
         onChange={(event) => {
           const file = event.target.files?.[0];
@@ -77,7 +81,9 @@ export default function FileDropzone({ onFileSelect }: FileDropzoneProps) {
       />
 
       <p className="mt-5 text-xs text-gray-500">
-        MP4, WebM, MOV · Maximum 10 GB
+        {preferShort
+          ? "H.264 MP4 · Shorts: vertical/square, up to 60s, max 50 MB (normal videos up to 100 MB)"
+          : "H.264 MP4 · Up to 720p · Max 100 MB (Shorts: ≤60s, vertical/square, ≤50 MB)"}
       </p>
     </div>
   );

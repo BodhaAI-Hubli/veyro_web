@@ -1,8 +1,16 @@
 import { NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
 import { auth } from "@clerk/nextjs/server";
+import { normalizeRegionInput } from "@/config/regions";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { MAX_VIDEO_SIZE } from "@/lib/b2";
+import {
+  MAX_VIDEO_DIMENSION_PX,
+  MAX_VIDEO_DURATION_SECONDS,
+  MIN_VIDEO_DIMENSION_PX,
+  normalizeOptionalIntInRange,
+  resolveServerShortClassification,
+} from "@/features/upload/video-metadata";
 
 const MAX_FILE_SIZE = MAX_VIDEO_SIZE; // 100MB
 const CREATOR_STORAGE_CAP_BYTES = 2 * 1024 * 1024 * 1024; // 2GB per-creator storage cap
@@ -50,9 +58,26 @@ export async function POST(request: Request) {
         : "";
 
     const fileSizeBytes = body.fileSizeBytes;
+    const rawShowInShorts = body.showInShorts;
+    const durationSeconds = normalizeOptionalIntInRange(
+      body.durationSeconds,
+      1,
+      MAX_VIDEO_DURATION_SECONDS,
+    );
+    const width = normalizeOptionalIntInRange(
+      body.width,
+      MIN_VIDEO_DIMENSION_PX,
+      MAX_VIDEO_DIMENSION_PX,
+    );
+    const height = normalizeOptionalIntInRange(
+      body.height,
+      MIN_VIDEO_DIMENSION_PX,
+      MAX_VIDEO_DIMENSION_PX,
+    );
 
     const audience = body.audience;
     const visibility = body.visibility;
+    const regionResult = normalizeRegionInput(body.region);
 
     const tags = Array.isArray(body.tags)
       ? [
@@ -125,6 +150,24 @@ export async function POST(request: Request) {
       );
     }
 
+    const shortClassification = resolveServerShortClassification({
+      rawShowInShorts,
+      fileSizeBytes,
+      mimeType,
+      durationSeconds,
+      width,
+      height,
+    });
+
+    if (!shortClassification.ok) {
+      return NextResponse.json(
+        { success: false, message: shortClassification.message },
+        { status: 400 },
+      );
+    }
+
+    const isShort = shortClassification.isShort;
+
     if (!ALLOWED_AUDIENCES.includes(audience)) {
       return NextResponse.json(
         { success: false, message: "Please select a valid audience setting." },
@@ -135,6 +178,13 @@ export async function POST(request: Request) {
     if (!ALLOWED_VISIBILITIES.includes(visibility)) {
       return NextResponse.json(
         { success: false, message: "Invalid video visibility." },
+        { status: 400 },
+      );
+    }
+
+    if (!regionResult.ok) {
+      return NextResponse.json(
+        { success: false, message: regionResult.message },
         { status: 400 },
       );
     }
@@ -247,10 +297,15 @@ export async function POST(request: Request) {
         tags,
         audience,
         visibility,
+        region: regionResult.region,
         storage_key: storageKey,
         original_filename: originalFilename,
         mime_type: mimeType,
         file_size_bytes: fileSizeBytes,
+        is_short: isShort,
+        duration_seconds: durationSeconds,
+        width,
+        height,
         status: "draft",
       })
       .select("id, title, status, visibility, storage_key")

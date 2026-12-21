@@ -15,6 +15,7 @@ import VideoAudienceSelect from "./upload/details/VideoAudienceSelect";
 import VideoCategorySelect from "./upload/details/VideoCategorySelect";
 import VideoDescriptionInput from "./upload/details/VideoDescriptionInput";
 import VideoLanguageSelect from "./upload/details/VideoLanguageSelect";
+import VideoRegionSelect from "./upload/details/VideoRegionSelect";
 import VideoTagsInput from "./upload/details/VideoTagsInput";
 import VideoTitleInput from "./upload/details/VideoTitleInput";
 import VideoStatusBadge from "./VideoStatusBadge";
@@ -55,6 +56,7 @@ export default function EditVideoForm({ video }: EditVideoFormProps) {
   const [description, setDescription] = useState(video.description);
   const [category, setCategory] = useState(video.category || "Other");
   const [language, setLanguage] = useState(video.language || "English");
+  const [region, setRegion] = useState<string | null>(video.region ?? null);
   const [tags, setTags] = useState<string[]>(video.tags ?? []);
   const [audience, setAudience] = useState<VideoAudience>(
     video.audience ?? "not_made_for_kids",
@@ -84,6 +86,7 @@ export default function EditVideoForm({ video }: EditVideoFormProps) {
           description,
           category,
           language,
+          region,
           tags,
           audience,
           visibility,
@@ -174,6 +177,8 @@ export default function EditVideoForm({ video }: EditVideoFormProps) {
             <VideoCategorySelect value={category} onChange={setCategory} />
             <VideoLanguageSelect value={language} onChange={setLanguage} />
           </div>
+
+          <VideoRegionSelect value={region} onChange={setRegion} />
 
           <VideoTagsInput value={tags} onChange={setTags} />
           <VideoAudienceSelect value={audience} onChange={setAudience} />

@@ -7,6 +7,7 @@ const {
   mockIlike,
   mockEq,
   mockSecondEq,
+  mockThirdEq,
   mockIn,
   mockMaybeSingle,
   mockSelect,
@@ -25,7 +26,14 @@ const {
   const ilike = vi.fn(() => ({ order }));
   const maybeSingle = vi.fn();
   const inFn = vi.fn(() => ({ maybeSingle }));
-  const secondEq = vi.fn(() => ({ ilike, order, in: inFn, maybeSingle }));
+  const thirdEq = vi.fn(() => ({ ilike, order, in: inFn, maybeSingle }));
+  const secondEq = vi.fn(() => ({
+    eq: thirdEq,
+    ilike,
+    order,
+    in: inFn,
+    maybeSingle,
+  }));
   const eq = vi.fn(() => ({ eq: secondEq, maybeSingle }));
   const select = vi.fn(() => ({ eq }));
   const from = vi.fn(() => ({ select }));
@@ -47,6 +55,7 @@ const {
     mockIn: inFn,
     mockEq: eq,
     mockSecondEq: secondEq,
+    mockThirdEq: thirdEq,
     mockSelect: select,
     mockFrom: from,
     mockServerMaybeSingle: serverMaybeSingle,
@@ -88,6 +97,7 @@ vi.mock("@/lib/b2", () => ({
 
 import {
   PUBLIC_VIDEO_FEED_SELECT,
+  getPublicShortsShelf,
   getPublicVideos,
   getPublicWatchMetadata,
   getVideoById,
@@ -134,6 +144,7 @@ describe("features/videos/service", () => {
     expect(mockSelect).toHaveBeenCalledWith(PUBLIC_VIDEO_FEED_SELECT);
     expect(mockEq).toHaveBeenCalledWith("status", "ready");
     expect(mockSecondEq).toHaveBeenCalledWith("visibility", "public");
+    expect(mockThirdEq).toHaveBeenCalledWith("is_short", false);
     expect(mockOrder).toHaveBeenCalledWith("created_at", { ascending: false });
     expect(mockLimit).toHaveBeenCalledWith(10);
     expect(result.loadError).toBe(false);
@@ -448,5 +459,10 @@ describe("features/videos/service", () => {
     const meta = await getPublicWatchMetadata(VALID_VIDEO_ID);
     expect(meta?.title).toBe("OG Video Title");
     expect(mockIn).toHaveBeenCalledWith("visibility", ["public", "unlisted"]);
+
+    mockLimit.mockResolvedValueOnce({ data: [], error: null });
+    const shelf = await getPublicShortsShelf(8);
+    expect(shelf.loadError).toBe(false);
+    expect(mockThirdEq).toHaveBeenCalledWith("is_short", true);
   });
 });

@@ -14,6 +14,7 @@ export interface VideoRecord {
   description: string;
   category: string | null;
   language: string | null;
+  region?: string | null;
   tags: string[] | null;
   audience: VideoAudience;
   visibility: VideoVisibility;
@@ -39,9 +40,14 @@ export interface PublicVideoRow {
   description?: string | null;
   category?: string | null;
   language?: string | null;
+  region?: string | null;
   tags?: string[] | null;
   thumbnail_url?: string | null;
   thumbnail_storage_key?: string | null;
+  duration_seconds?: number | null;
+  is_short?: boolean | null;
+  width?: number | null;
+  height?: number | null;
   created_at?: string | null;
   view_count?: number | null;
   like_count?: number | null;
@@ -60,8 +66,11 @@ export interface FeedVideo {
   description: string | null;
   category: string | null;
   language: string | null;
+  region?: string | null;
   tags: string[] | null;
   thumbnail_url: string | null;
+  duration_seconds?: number | null;
+  is_short?: boolean;
   created_at: string;
   view_count: number | null;
   like_count: number | null;
@@ -119,6 +128,7 @@ export interface CreatorVideoRow {
   description: string;
   category: string | null;
   language: string | null;
+  region?: string | null;
   tags: string[] | null;
   audience: VideoAudience;
   visibility: VideoVisibility;
@@ -144,6 +154,7 @@ export interface CreatorVideoItem {
   description: string;
   category: string | null;
   language: string | null;
+  region: string | null;
   tags: string[];
   audience: VideoAudience;
   visibility: VideoVisibility;
@@ -196,6 +207,7 @@ export interface UpdateVideoDetailsInput {
   audience: VideoAudience;
   visibility: VideoVisibility;
   comments_enabled: boolean;
+  region: string | null;
 }
 
 export type UpdateVideoDetailsResult =
@@ -236,3 +248,51 @@ export type LikeVideoResult =
         | "error";
       message: string;
     };
+
+export type LocalFeedTier = "district" | "neighbor" | "karnataka";
+
+export interface LocalFeedVideo extends FeedVideo {
+  localTier: LocalFeedTier;
+}
+
+export interface GetLocalFeedResult {
+  region: string | null;
+  videos: LocalFeedVideo[];
+  hasMore: boolean;
+  loadError: boolean;
+  tierCounts: {
+    district: number;
+    neighbor: number;
+    karnataka: number;
+  };
+}
+
+export interface ShortFeedItem extends WatchVideoData {
+  is_short: true;
+  duration_seconds: number | null;
+  width: number | null;
+  height: number | null;
+}
+
+export type GetPublicShortsResult =
+  | {
+      status: "ok";
+      shorts: ShortFeedItem[];
+      page: number;
+      pageSize: number;
+      hasMore: boolean;
+      isSignedIn: boolean;
+    }
+  | {
+      status: "error";
+      shorts: ShortFeedItem[];
+      page: number;
+      pageSize: number;
+      hasMore: boolean;
+      isSignedIn: boolean;
+    };
+
+export type GetShortPlaybackResult =
+  | { status: "ok"; playbackUrl: string }
+  | { status: "not_found" }
+  | { status: "error" };

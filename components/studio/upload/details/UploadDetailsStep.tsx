@@ -6,6 +6,7 @@ import VideoTitleInput from "./VideoTitleInput";
 import VideoDescriptionInput from "./VideoDescriptionInput";
 import VideoCategorySelect from "./VideoCategorySelect";
 import VideoLanguageSelect from "./VideoLanguageSelect";
+import VideoRegionSelect from "./VideoRegionSelect";
 import VideoAudienceSelect from "./VideoAudienceSelect";
 import VideoTagsInput from "./VideoTagsInput";
 import VideoThumbnailInput from "./VideoThumbnailInput";
@@ -71,6 +72,12 @@ export default function UploadDetailsStep({
             onChange={(value) => updateDraft("language", value)}
           />
         </div>
+
+        {/* Karnataka district */}
+        <VideoRegionSelect
+          value={draft.region}
+          onChange={(value) => updateDraft("region", value)}
+        />
 
         {/* Audience */}
         <VideoAudienceSelect

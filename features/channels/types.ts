@@ -7,6 +7,7 @@ export interface Channel {
   avatar_url: string | null;
   banner_url: string | null;
   subscriber_count: number;
+  region?: string | null;
 }
 
 export interface ChannelSummary {
@@ -62,3 +63,10 @@ export interface UserSubscriptionsFeedResult {
   pageSize: number;
   totalPages: number;
 }
+
+export type UpdateChannelRegionResult =
+  | { status: "ok"; channelId: string; region: string | null }
+  | {
+      status: "unauthenticated" | "no_channel" | "invalid" | "error";
+      message: string;
+    };

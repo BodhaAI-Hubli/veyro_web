@@ -1,7 +1,10 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
+import { MapPin } from "lucide-react";
 import { TimeAgo } from "@/components/ui";
+import { getRegionBySlug } from "@/config/regions";
 import { formatFixedUtcDate, formatViews } from "@/features/videos";
 
 interface ExpandableDescriptionProps {
@@ -11,6 +14,7 @@ interface ExpandableDescriptionProps {
   createdAt: string | null | undefined;
   category: string | null;
   language: string | null;
+  region?: string | null;
   tags: string[] | null;
 }
 
@@ -23,6 +27,7 @@ export default function ExpandableDescription({
   createdAt,
   category,
   language,
+  region,
   tags,
 }: ExpandableDescriptionProps) {
   const [expanded, setExpanded] = useState(false);
@@ -33,8 +38,11 @@ export default function ExpandableDescription({
   const visibleTags = (tags ?? []).filter(Boolean);
   const previewTags = visibleTags.slice(0, 3);
   const hasRelativeDate = Boolean(formatFixedUtcDate(createdAt));
+  const district = getRegionBySlug(region);
   const hasExtraDetails =
-    isLong || visibleTags.length > previewTags.length || Boolean(category || language);
+    isLong ||
+    visibleTags.length > previewTags.length ||
+    Boolean(category || language || district);
 
   return (
     <section
@@ -93,7 +101,7 @@ export default function ExpandableDescription({
         </p>
       )}
 
-      {expanded && (category || language) && (
+      {expanded && (category || language || district) && (
         <div className="mt-3 flex flex-wrap items-center gap-2">
           {category && (
             <span className="rounded-pill border border-white/10 bg-veyro-bg/60 px-2.5 py-0.5 text-[11px] font-medium text-white">
@@ -104,6 +112,15 @@ export default function ExpandableDescription({
             <span className="rounded-pill border border-veyro-gold/30 bg-veyro-gold/10 px-2.5 py-0.5 text-[11px] font-medium text-veyro-gold">
               {language}
             </span>
+          )}
+          {district && (
+            <Link
+              href={`/local?region=${encodeURIComponent(district.slug)}`}
+              className="inline-flex items-center gap-1 rounded-pill border border-veyro-coral/35 bg-veyro-coral/10 px-2.5 py-0.5 text-[11px] font-medium text-veyro-coral transition hover:bg-veyro-coral/20"
+            >
+              <MapPin className="h-3 w-3" aria-hidden="true" />
+              <span>{district.nameEn}</span>
+            </Link>
           )}
         </div>
       )}
