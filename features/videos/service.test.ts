@@ -459,6 +459,8 @@ describe("features/videos/service", () => {
     const meta = await getPublicWatchMetadata(VALID_VIDEO_ID);
     expect(meta?.title).toBe("OG Video Title");
     expect(mockIn).toHaveBeenCalledWith("visibility", ["public", "unlisted"]);
+
+    mockLimit.mockResolvedValueOnce({ data: [], error: null });
     const shelf = await getPublicShortsShelf(8);
     expect(shelf.loadError).toBe(false);
     expect(mockThirdEq).toHaveBeenCalledWith("is_short", true);

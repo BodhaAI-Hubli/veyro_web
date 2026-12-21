@@ -37,7 +37,7 @@ function buildInitializeRequest(overrides: Record<string, unknown> = {}) {
       originalFilename: "short.mp4",
       mimeType: "video/mp4",
       fileSizeBytes: 12 * 1024 * 1024,
-      isShort: true,
+      showInShorts: true,
       durationSeconds: 35,
       width: 720,
       height: 1280,
@@ -46,30 +46,94 @@ function buildInitializeRequest(overrides: Record<string, unknown> = {}) {
   });
 }
 
+function createDraftSupabaseMock(insertPayloads: Array<Record<string, unknown>>) {
+  return {
+    from: vi.fn((table: string) => {
+      if (table === "profiles") {
+        return {
+          select: () => ({
+            eq: () => ({
+              maybeSingle: async () => ({
+                data: { id: PROFILE_ID },
+                error: null,
+              }),
+            }),
+          }),
+        };
+      }
+      if (table === "channels") {
+        return {
+          select: () => ({
+            eq: () => ({
+              maybeSingle: async () => ({
+                data: { id: CHANNEL_ID },
+                error: null,
+              }),
+            }),
+          }),
+        };
+      }
+      if (table === "videos") {
+        return {
+          select: () => ({
+            eq: () => ({
+              neq: async () => ({ data: [], error: null }),
+            }),
+          }),
+          insert: (payload: Record<string, unknown>) => {
+            insertPayloads.push(payload);
+            return {
+              select: () => ({
+                single: async () => ({
+                  data: {
+                    id: "33333333-3333-4333-8333-333333333333",
+                    title: payload.title,
+                    status: "draft",
+                    visibility: payload.visibility,
+                    storage_key: payload.storage_key,
+                  },
+                  error: null,
+                }),
+              }),
+            };
+          },
+        };
+      }
+      throw new Error(`Unexpected table ${table}`);
+    }),
+  };
+}
+
 describe("POST /api/studio/upload/initialize", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockAuth.mockResolvedValue({ userId: "clerk_creator_1" });
   });
 
-  it("rejects non-qualifying Shorts (over 50MB, >60s, null duration, or landscape)", async () => {
+  it("rejects forged showInShorts: true on landscape, 61s, 51MB, or null-duration files", async () => {
+    const landscape = await POST(
+      buildInitializeRequest({ showInShorts: true, width: 1280, height: 720 }),
+    );
+    expect(landscape.status).toBe(400);
+
+    const tooLong = await POST(
+      buildInitializeRequest({ showInShorts: true, durationSeconds: 61 }),
+    );
+    expect(tooLong.status).toBe(400);
+
     const tooBig = await POST(
-      buildInitializeRequest({ fileSizeBytes: 51 * 1024 * 1024 }),
+      buildInitializeRequest({
+        showInShorts: true,
+        fileSizeBytes: 51 * 1024 * 1024,
+      }),
     );
     expect(tooBig.status).toBe(400);
 
-    const tooLong = await POST(buildInitializeRequest({ durationSeconds: 61 }));
-    expect(tooLong.status).toBe(400);
-
     const missingDuration = await POST(
-      buildInitializeRequest({ durationSeconds: null }),
+      buildInitializeRequest({ showInShorts: true, durationSeconds: null }),
     );
     expect(missingDuration.status).toBe(400);
 
-    const landscape = await POST(
-      buildInitializeRequest({ width: 1280, height: 720 }),
-    );
-    expect(landscape.status).toBe(400);
     expect(mockCreateServerSupabaseClient).not.toHaveBeenCalled();
   });
 
@@ -124,66 +188,13 @@ describe("POST /api/studio/upload/initialize", () => {
     expect(overCap.status).toBe(403);
   });
 
-  it("creates Short drafts with server-verified columns and allows regular videos with null probe values", async () => {
+  it("handles valid Short, creator opt-out, missing/non-boolean showInShorts, failed probe, and regular video with numbers", async () => {
     const insertPayloads: Array<Record<string, unknown>> = [];
 
-    const createClient = () => ({
-      from: vi.fn((table: string) => {
-        if (table === "profiles") {
-          return {
-            select: () => ({
-              eq: () => ({
-                maybeSingle: async () => ({
-                  data: { id: PROFILE_ID },
-                  error: null,
-                }),
-              }),
-            }),
-          };
-        }
-        if (table === "channels") {
-          return {
-            select: () => ({
-              eq: () => ({
-                maybeSingle: async () => ({
-                  data: { id: CHANNEL_ID },
-                  error: null,
-                }),
-              }),
-            }),
-          };
-        }
-        if (table === "videos") {
-          return {
-            select: () => ({
-              eq: () => ({
-                neq: async () => ({ data: [], error: null }),
-              }),
-            }),
-            insert: (payload: Record<string, unknown>) => {
-              insertPayloads.push(payload);
-              return {
-                select: () => ({
-                  single: async () => ({
-                    data: {
-                      id: "33333333-3333-4333-8333-333333333333",
-                      title: payload.title,
-                      status: "draft",
-                      visibility: payload.visibility,
-                      storage_key: payload.storage_key,
-                    },
-                    error: null,
-                  }),
-                }),
-              };
-            },
-          };
-        }
-        throw new Error(`Unexpected table ${table}`);
-      }),
-    });
-
-    mockCreateServerSupabaseClient.mockResolvedValueOnce(createClient());
+    // 1. Valid Short
+    mockCreateServerSupabaseClient.mockResolvedValueOnce(
+      createDraftSupabaseMock(insertPayloads),
+    );
     const shortRes = await POST(buildInitializeRequest());
     expect(shortRes.status).toBe(201);
     expect(insertPayloads[0]).toMatchObject({
@@ -194,23 +205,112 @@ describe("POST /api/studio/upload/initialize", () => {
       status: "draft",
     });
 
-    mockCreateServerSupabaseClient.mockResolvedValueOnce(createClient());
-    const regularNullProbeRes = await POST(
+    // 2. Creator opt-out on qualifying vertical Short keeps metadata numbers but sets is_short: false
+    mockCreateServerSupabaseClient.mockResolvedValueOnce(
+      createDraftSupabaseMock(insertPayloads),
+    );
+    const optOutRes = await POST(
       buildInitializeRequest({
-        isShort: false,
+        showInShorts: false,
+        is_short: true, // ignored client spoof
+        isShort: true, // ignored client spoof
+      }),
+    );
+    expect(optOutRes.status).toBe(201);
+    expect(insertPayloads[1]).toMatchObject({
+      is_short: false,
+      duration_seconds: 35,
+      width: 720,
+      height: 1280,
+      status: "draft",
+    });
+
+    // 3. Missing showInShorts treated as false
+    mockCreateServerSupabaseClient.mockResolvedValueOnce(
+      createDraftSupabaseMock(insertPayloads),
+    );
+    const missingToggleRes = await POST(
+      buildInitializeRequest({ showInShorts: undefined }),
+    );
+    expect(missingToggleRes.status).toBe(201);
+    expect(insertPayloads[2]).toMatchObject({
+      is_short: false,
+      duration_seconds: 35,
+      width: 720,
+      height: 1280,
+    });
+
+    // 4. Non-boolean showInShorts treated as false
+    mockCreateServerSupabaseClient.mockResolvedValueOnce(
+      createDraftSupabaseMock(insertPayloads),
+    );
+    const nonBooleanToggleRes = await POST(
+      buildInitializeRequest({ showInShorts: "yes" }),
+    );
+    expect(nonBooleanToggleRes.status).toBe(201);
+    expect(insertPayloads[3]).toMatchObject({ is_short: false });
+
+    // 5. Probe failure uploads as normal video with NULL numbers
+    mockCreateServerSupabaseClient.mockResolvedValueOnce(
+      createDraftSupabaseMock(insertPayloads),
+    );
+    const probeFailRes = await POST(
+      buildInitializeRequest({
+        showInShorts: false,
         fileSizeBytes: 80 * 1024 * 1024,
         durationSeconds: null,
         width: null,
         height: null,
       }),
     );
-    expect(regularNullProbeRes.status).toBe(201);
-    expect(insertPayloads[1]).toMatchObject({
+    expect(probeFailRes.status).toBe(201);
+    expect(insertPayloads[4]).toMatchObject({
       is_short: false,
       duration_seconds: null,
       width: null,
       height: null,
       status: "draft",
+    });
+
+    // 6. Regular video with valid numbers + out-of-range dimensions clamped to NULL (never fails upload)
+    mockCreateServerSupabaseClient.mockResolvedValueOnce(
+      createDraftSupabaseMock(insertPayloads),
+    );
+    const regularWithNumbersRes = await POST(
+      buildInitializeRequest({
+        showInShorts: false,
+        fileSizeBytes: 75 * 1024 * 1024,
+        durationSeconds: 185,
+        width: 1280,
+        height: 720,
+      }),
+    );
+    expect(regularWithNumbersRes.status).toBe(201);
+    expect(insertPayloads[5]).toMatchObject({
+      is_short: false,
+      duration_seconds: 185,
+      width: 1280,
+      height: 720,
+    });
+
+    mockCreateServerSupabaseClient.mockResolvedValueOnce(
+      createDraftSupabaseMock(insertPayloads),
+    );
+    const regularOutOfRangeRes = await POST(
+      buildInitializeRequest({
+        showInShorts: false,
+        fileSizeBytes: 75 * 1024 * 1024,
+        durationSeconds: 999_999,
+        width: 99_999,
+        height: -1,
+      }),
+    );
+    expect(regularOutOfRangeRes.status).toBe(201);
+    expect(insertPayloads[6]).toMatchObject({
+      is_short: false,
+      duration_seconds: null,
+      width: null,
+      height: null,
     });
   });
 });

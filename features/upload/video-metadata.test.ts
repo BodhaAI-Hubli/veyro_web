@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   SHORT_MAX_SIZE_BYTES,
+  normalizeOptionalIntInRange,
   normalizeProbedVideoMetadata,
   probeVideoFileMetadata,
+  resolveServerShortClassification,
   validateShortEligibility,
 } from "./video-metadata";
 
@@ -101,6 +103,59 @@ describe("features/upload/video-metadata", () => {
       width: null,
       height: null,
     });
+  });
+
+  it("computes server Short classification from showInShorts boolean and validated bounds", () => {
+    expect(normalizeOptionalIntInRange(45, 1, 86_400)).toBe(45);
+    expect(normalizeOptionalIntInRange(90_000, 1, 86_400)).toBeNull();
+    expect(normalizeOptionalIntInRange("45", 1, 86_400)).toBeNull();
+
+    // Missing or non-boolean showInShorts defaults to false (isShort: false)
+    expect(
+      resolveServerShortClassification({
+        rawShowInShorts: undefined,
+        fileSizeBytes: 12 * 1024 * 1024,
+        mimeType: "video/mp4",
+        durationSeconds: 30,
+        width: 720,
+        height: 1280,
+      }),
+    ).toEqual({ ok: true, isShort: false });
+
+    expect(
+      resolveServerShortClassification({
+        rawShowInShorts: "true",
+        fileSizeBytes: 12 * 1024 * 1024,
+        mimeType: "video/mp4",
+        durationSeconds: 30,
+        width: 720,
+        height: 1280,
+      }),
+    ).toEqual({ ok: true, isShort: false });
+
+    // Valid opt-in produces isShort: true
+    expect(
+      resolveServerShortClassification({
+        rawShowInShorts: true,
+        fileSizeBytes: 12 * 1024 * 1024,
+        mimeType: "video/mp4",
+        durationSeconds: 30,
+        width: 720,
+        height: 1280,
+      }),
+    ).toEqual({ ok: true, isShort: true });
+
+    // showInShorts: true on ineligible file rejects cleanly
+    expect(
+      resolveServerShortClassification({
+        rawShowInShorts: true,
+        fileSizeBytes: 12 * 1024 * 1024,
+        mimeType: "video/mp4",
+        durationSeconds: 30,
+        width: 1280,
+        height: 720,
+      }).ok,
+    ).toBe(false);
   });
 
   it("reads video metadata via hidden video element and revokes object URL", async () => {

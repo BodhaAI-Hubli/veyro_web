@@ -250,15 +250,25 @@ export interface ShortFeedItem extends WatchVideoData {
   height: number | null;
 }
 
-export interface GetPublicShortsResult {
-  status: "ok" | "error";
-  shorts: ShortFeedItem[];
-  page: number;
-  pageSize: number;
-  hasMore: boolean;
-  isSignedIn: boolean;
-}
+export type GetPublicShortsResult =
+  | {
+      status: "ok";
+      shorts: ShortFeedItem[];
+      page: number;
+      pageSize: number;
+      hasMore: boolean;
+      isSignedIn: boolean;
+    }
+  | {
+      status: "error";
+      shorts: ShortFeedItem[];
+      page: number;
+      pageSize: number;
+      hasMore: boolean;
+      isSignedIn: boolean;
+    };
 
 export type GetShortPlaybackResult =
   | { status: "ok"; playbackUrl: string }
-  | { status: "not_found" | "error" };
+  | { status: "not_found" }
+  | { status: "error" };

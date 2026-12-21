@@ -5,9 +5,10 @@ import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { MAX_VIDEO_SIZE } from "@/lib/b2";
 import {
   MAX_VIDEO_DIMENSION_PX,
+  MAX_VIDEO_DURATION_SECONDS,
   MIN_VIDEO_DIMENSION_PX,
-  SHORT_MAX_SIZE_BYTES,
-  validateShortEligibility,
+  normalizeOptionalIntInRange,
+  resolveServerShortClassification,
 } from "@/features/upload/video-metadata";
 
 const MAX_FILE_SIZE = MAX_VIDEO_SIZE; // 100MB
@@ -18,16 +19,6 @@ const ALLOWED_MIME_TYPES = ["video/mp4"];
 const ALLOWED_VISIBILITIES = ["private", "unlisted", "public"];
 
 const ALLOWED_AUDIENCES = ["made_for_kids", "not_made_for_kids"];
-
-function parseOptionalInt(value: unknown): number | null | "invalid" {
-  if (value === null || value === undefined) {
-    return null;
-  }
-  if (typeof value !== "number" || !Number.isSafeInteger(value)) {
-    return "invalid";
-  }
-  return value;
-}
 
 export async function POST(request: Request) {
   try {
@@ -66,10 +57,22 @@ export async function POST(request: Request) {
         : "";
 
     const fileSizeBytes = body.fileSizeBytes;
-    const isShort = body.isShort === true;
-    const parsedDuration = parseOptionalInt(body.durationSeconds);
-    const parsedWidth = parseOptionalInt(body.width);
-    const parsedHeight = parseOptionalInt(body.height);
+    const rawShowInShorts = body.showInShorts;
+    const durationSeconds = normalizeOptionalIntInRange(
+      body.durationSeconds,
+      1,
+      MAX_VIDEO_DURATION_SECONDS,
+    );
+    const width = normalizeOptionalIntInRange(
+      body.width,
+      MIN_VIDEO_DIMENSION_PX,
+      MAX_VIDEO_DIMENSION_PX,
+    );
+    const height = normalizeOptionalIntInRange(
+      body.height,
+      MIN_VIDEO_DIMENSION_PX,
+      MAX_VIDEO_DIMENSION_PX,
+    );
 
     const audience = body.audience;
     const visibility = body.visibility;
@@ -145,67 +148,25 @@ export async function POST(request: Request) {
       );
     }
 
-    if (
-      parsedDuration === "invalid" ||
-      parsedWidth === "invalid" ||
-      parsedHeight === "invalid"
-    ) {
+    // Compute is_short strictly on the server (never accept is_short from client).
+    // Reject if caller explicitly asks for Shorts (showInShorts === true) on an ineligible file.
+    const shortClassification = resolveServerShortClassification({
+      rawShowInShorts,
+      fileSizeBytes,
+      mimeType,
+      durationSeconds,
+      width,
+      height,
+    });
+
+    if (!shortClassification.ok) {
       return NextResponse.json(
-        { success: false, message: "Invalid video duration or dimensions." },
+        { success: false, message: shortClassification.message },
         { status: 400 },
       );
     }
 
-    if (
-      parsedDuration !== null &&
-      (parsedDuration < 1 || parsedDuration > 86_400)
-    ) {
-      return NextResponse.json(
-        { success: false, message: "Invalid video duration." },
-        { status: 400 },
-      );
-    }
-
-    if (
-      (parsedWidth !== null &&
-        (parsedWidth < MIN_VIDEO_DIMENSION_PX ||
-          parsedWidth > MAX_VIDEO_DIMENSION_PX)) ||
-      (parsedHeight !== null &&
-        (parsedHeight < MIN_VIDEO_DIMENSION_PX ||
-          parsedHeight > MAX_VIDEO_DIMENSION_PX))
-    ) {
-      return NextResponse.json(
-        {
-          success: false,
-          message: "Video width and height must be between 1 and 8192 pixels.",
-        },
-        { status: 400 },
-      );
-    }
-
-    if (isShort) {
-      if (fileSizeBytes > SHORT_MAX_SIZE_BYTES) {
-        return NextResponse.json(
-          { success: false, message: "Shorts cannot exceed 50 MB." },
-          { status: 400 },
-        );
-      }
-
-      const shortCheck = validateShortEligibility({
-        fileSizeBytes,
-        mimeType,
-        durationSeconds: parsedDuration,
-        width: parsedWidth,
-        height: parsedHeight,
-      });
-
-      if (!shortCheck.ok) {
-        return NextResponse.json(
-          { success: false, message: shortCheck.message },
-          { status: 400 },
-        );
-      }
-    }
+    const isShort = shortClassification.isShort;
 
     if (!ALLOWED_AUDIENCES.includes(audience)) {
       return NextResponse.json(
@@ -334,9 +295,9 @@ export async function POST(request: Request) {
         mime_type: mimeType,
         file_size_bytes: fileSizeBytes,
         is_short: isShort,
-        duration_seconds: parsedDuration,
-        width: parsedWidth,
-        height: parsedHeight,
+        duration_seconds: durationSeconds,
+        width,
+        height,
         status: "draft",
       })
       .select("id, title, status, visibility, storage_key")

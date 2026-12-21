@@ -103,7 +103,8 @@ export default function UploadStudio({
   initialMode?: UploadMode;
 }) {
   const router = useRouter();
-  const [uploadMode, setUploadMode] = useState<UploadMode>(initialMode);
+  const preferShort = initialMode === "short";
+  const [creatorShowInShorts, setCreatorShowInShorts] = useState(true);
   const [file, setFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState("");
   const [probedMetadata, setProbedMetadata] = useState<ProbedVideoMetadata>(
@@ -236,19 +237,6 @@ export default function UploadStudio({
 
       setProbedMetadata(meta);
       setProbingMetadata(false);
-
-      if (uploadMode === "short") {
-        const eligibility = validateShortEligibility({
-          fileSizeBytes: selectedFile.size,
-          mimeType: selectedFile.type,
-          durationSeconds: meta.durationSeconds,
-          width: meta.width,
-          height: meta.height,
-        });
-        if (!eligibility.ok) {
-          setError(eligibility.message);
-        }
-      }
     });
 
     void captureVideoThumbnail(selectedFile).then((captured) => {
@@ -295,28 +283,6 @@ export default function UploadStudio({
     }));
   }
 
-  function handleModeChange(nextMode: UploadMode) {
-    if (isUploading || Boolean(activeVideoId) || Boolean(uploadedVideoId)) {
-      return;
-    }
-
-    setUploadMode(nextMode);
-    setError("");
-
-    if (file && nextMode === "short") {
-      const eligibility = validateShortEligibility({
-        fileSizeBytes: file.size,
-        mimeType: file.type,
-        durationSeconds: probedMetadata.durationSeconds,
-        width: probedMetadata.width,
-        height: probedMetadata.height,
-      });
-      if (!eligibility.ok) {
-        setError(eligibility.message);
-      }
-    }
-  }
-
   function nextStep() {
     setError("");
 
@@ -326,22 +292,9 @@ export default function UploadStudio({
         return;
       }
 
-      if (uploadMode === "short") {
-        if (probingMetadata) {
-          setError("Checking video duration and dimensions. Please wait a second.");
-          return;
-        }
-        const eligibility = validateShortEligibility({
-          fileSizeBytes: file.size,
-          mimeType: file.type,
-          durationSeconds: probedMetadata.durationSeconds,
-          width: probedMetadata.width,
-          height: probedMetadata.height,
-        });
-        if (!eligibility.ok) {
-          setError(eligibility.message);
-          return;
-        }
+      if (probingMetadata) {
+        setError("Checking video duration and dimensions. Please wait a second.");
+        return;
       }
 
       if (!draft.title.trim()) {
@@ -450,23 +403,19 @@ export default function UploadStudio({
       return;
     }
 
-    if (uploadMode === "short") {
-      if (probingMetadata) {
-        setError("Checking video duration and dimensions. Please wait a second.");
-        return;
-      }
-      const eligibility = validateShortEligibility({
-        fileSizeBytes: file.size,
-        mimeType: file.type,
-        durationSeconds: probedMetadata.durationSeconds,
-        width: probedMetadata.width,
-        height: probedMetadata.height,
-      });
-      if (!eligibility.ok) {
-        setError(eligibility.message);
-        return;
-      }
+    if (probingMetadata) {
+      setError("Checking video duration and dimensions. Please wait a second.");
+      return;
     }
+
+    const shortEligibility = validateShortEligibility({
+      fileSizeBytes: file.size,
+      mimeType: file.type,
+      durationSeconds: probedMetadata.durationSeconds,
+      width: probedMetadata.width,
+      height: probedMetadata.height,
+    });
+    const showInShorts = Boolean(shortEligibility.ok && creatorShowInShorts);
 
     const controller = new AbortController();
     abortControllerRef.current = controller;
@@ -493,7 +442,7 @@ export default function UploadStudio({
           setUploadProgress(progress);
         },
         {
-          isShort: uploadMode === "short",
+          showInShorts,
           durationSeconds: probedMetadata.durationSeconds,
           width: probedMetadata.width,
           height: probedMetadata.height,
@@ -556,6 +505,37 @@ export default function UploadStudio({
     }
   }
 
+  const shortEligibility =
+    file && !probingMetadata
+      ? validateShortEligibility({
+          fileSizeBytes: file.size,
+          mimeType: file.type,
+          durationSeconds: probedMetadata.durationSeconds,
+          width: probedMetadata.width,
+          height: probedMetadata.height,
+        })
+      : null;
+
+  const probeMissingMetadata = Boolean(
+    file &&
+      !probingMetadata &&
+      (probedMetadata.durationSeconds === null ||
+        probedMetadata.width === null ||
+        probedMetadata.height === null),
+  );
+
+  const toggleDisabled =
+    isUploading ||
+    Boolean(activeVideoId) ||
+    Boolean(uploadedVideoId) ||
+    probingMetadata ||
+    (file !== null && !shortEligibility?.ok);
+
+  const checkedShowInShorts =
+    file && !probingMetadata
+      ? Boolean(shortEligibility?.ok && creatorShowInShorts)
+      : creatorShowInShorts;
+
   return (
     <main className="min-h-full w-full min-w-0 bg-[#0B0F19] px-4 py-6 text-white sm:px-6 lg:px-8">
       <div className="mx-auto max-w-7xl">
@@ -567,47 +547,14 @@ export default function UploadStudio({
             </p>
 
             <h1 className="text-2xl font-bold sm:text-3xl">
-              {uploadMode === "short" ? "Upload Short" : "Upload video"}
+              {preferShort ? "Create a Short" : "Upload video"}
             </h1>
 
             <p className="mt-2 text-sm text-gray-400">
-              {uploadMode === "short"
-                ? "Publish vertical or square H.264 MP4 clips up to 60 seconds."
+              {preferShort
+                ? "Vertical or square H.264 MP4 clips (≤ 60s, ≤ 50 MB) are automatically shown in Shorts."
                 : "Share your creativity with the VEYRO community."}
             </p>
-          </div>
-
-          <div
-            role="group"
-            aria-label="Upload type"
-            className="inline-flex rounded-pill border border-white/10 bg-[#101521] p-1"
-          >
-            <button
-              type="button"
-              onClick={() => handleModeChange("video")}
-              disabled={isUploading || Boolean(activeVideoId) || Boolean(uploadedVideoId)}
-              aria-pressed={uploadMode === "video"}
-              className={`rounded-pill px-4 py-1.5 text-xs font-semibold transition disabled:opacity-50 ${
-                uploadMode === "video"
-                  ? "bg-veyro-coral text-white"
-                  : "text-veyro-muted hover:text-white"
-              }`}
-            >
-              Regular video
-            </button>
-            <button
-              type="button"
-              onClick={() => handleModeChange("short")}
-              disabled={isUploading || Boolean(activeVideoId) || Boolean(uploadedVideoId)}
-              aria-pressed={uploadMode === "short"}
-              className={`rounded-pill px-4 py-1.5 text-xs font-semibold transition disabled:opacity-50 ${
-                uploadMode === "short"
-                  ? "bg-veyro-coral text-white"
-                  : "text-veyro-muted hover:text-white"
-              }`}
-            >
-              Short (≤60s)
-            </button>
           </div>
         </div>
 
@@ -620,12 +567,50 @@ export default function UploadStudio({
             {step === "details" && (
               <div className="space-y-8">
                 <UploadFileStep
-                  mode={uploadMode}
+                  preferShort={preferShort}
                   file={file}
                   previewUrl={previewUrl}
                   onFileSelect={handleFile}
                   onRemoveFile={changeFile}
                 />
+
+                {/* Automatic Shorts classification with creator opt-out */}
+                <div className="rounded-xl border border-white/10 bg-[#0B0F19] p-4">
+                  <label
+                    className={`flex items-start gap-3 ${
+                      toggleDisabled ? "cursor-not-allowed" : "cursor-pointer"
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checkedShowInShorts}
+                      disabled={toggleDisabled}
+                      onChange={(event) =>
+                        setCreatorShowInShorts(event.target.checked)
+                      }
+                      aria-label="Show in Shorts"
+                      className="mt-1 h-4 w-4 rounded border-slate-600 bg-veyro-bg text-veyro-coral accent-veyro-coral focus:ring-veyro-coral disabled:opacity-50"
+                    />
+                    <span className="min-w-0 flex-1 text-sm">
+                      <span className="block font-semibold text-white">
+                        Show in Shorts
+                      </span>
+                      <span className="mt-1 block text-xs leading-5 text-veyro-muted">
+                        {!file
+                          ? "Qualifying vertical/square H.264 MP4 clips (≤ 60s, ≤ 50 MB) appear in the Shorts feed automatically unless turned off."
+                          : probingMetadata
+                            ? "Checking video duration and dimensions..."
+                            : shortEligibility?.ok
+                              ? creatorShowInShorts
+                                ? `Qualifies as a Short (${probedMetadata.durationSeconds}s, ${probedMetadata.width}×${probedMetadata.height}). Uncheck to publish only as a regular video.`
+                                : "Opted out — this clip will publish as a regular video instead of appearing in Shorts."
+                              : probeMissingMetadata
+                                ? "Could not read duration or dimensions in your browser (for example, an HEVC/H.265 video). It will upload as a regular video with unknown duration/dimensions."
+                                : `${shortEligibility?.message ?? "Does not meet Shorts rules."} It will upload as a regular video.`}
+                      </span>
+                    </span>
+                  </label>
+                </div>
 
                 <div className="border-t border-white/10 pt-7">
                   <UploadDetailsStep
@@ -949,37 +934,27 @@ export default function UploadStudio({
 
             <div className="mt-6 border-t border-white/10 pt-5">
               <h3 className="text-sm font-semibold">
-                {uploadMode === "short" ? "Shorts guidelines" : "Upload guidelines"}
+                {preferShort ? "Shorts & upload guidelines" : "Upload guidelines"}
               </h3>
 
-              {uploadMode === "short" ? (
-                <ul className="mt-3 space-y-2.5 text-xs leading-5 text-gray-400">
-                  <li>• Duration: up to 60 seconds</li>
-                  <li>• Orientation: vertical (9:16) or square (1:1)</li>
-                  <li>• Maximum Short size: 50 MB</li>
-                  <li>
-                    • Format: H.264 MP4 (some phones default to HEVC/H.265, which many browsers cannot play)
-                  </li>
-                  <li>
-                    • How to export: set camera to H.264 / &ldquo;Most Compatible&rdquo; or export in CapCut/InShot as MP4 (H.264, 720p, under 50 MB)
-                  </li>
-                  <li>• Creator storage cap: 2 GB total</li>
-                </ul>
-              ) : (
-                <ul className="mt-3 space-y-3 text-xs leading-5 text-gray-400">
-                  <li>• Maximum video size: 100 MB</li>
-                  <li>• Supported format: MP4 (H.264, up to 720p)</li>
-                  <li>• Creator storage cap: 2 GB</li>
-                  <li>• Upload content you have rights to use</li>
-                </ul>
-              )}
+              <ul className="mt-3 space-y-2.5 text-xs leading-5 text-gray-400">
+                <li>• Maximum video size: 100 MB (Shorts: up to 50 MB)</li>
+                <li>• Shorts qualification: vertical (9:16) or square (1:1), 1–60 seconds</li>
+                <li>
+                  • Format: H.264 MP4, up to 720p (some phones record HEVC/H.265, which many browsers cannot decode)
+                </li>
+                <li>
+                  • How to export Shorts: set camera to H.264 / &ldquo;Most Compatible&rdquo; or export in CapCut/InShot as MP4 (H.264, 720p, under 50 MB)
+                </li>
+                <li>• Creator storage cap: 2 GB total across videos &amp; Shorts</li>
+                <li>• Upload content you have rights to use</li>
+              </ul>
             </div>
           </aside>
         </div>
 
         <div className="mt-8 rounded-card border border-slate-800 bg-veyro-studio px-4 py-3 text-center text-xs leading-5 text-veyro-muted">
           By uploading a video or Short, you confirm that you own the content or hold all
-          necessary rights and licenses to publish it, and agree to our{" "}
           necessary rights and licenses to publish it, and agree to our{" "}
           <Link
             href="/copyright"

@@ -11,7 +11,7 @@ export async function GET(request: Request) {
     pageSize: limit,
   });
 
-  if (result.status === "error") {
+  if (result.status !== "ok") {
     return NextResponse.json(
       { error: "Could not load Shorts." },
       { status: 500, headers: { "Cache-Control": "no-store" } },

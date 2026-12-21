@@ -46,6 +46,17 @@ describe("GET /api/shorts/[videoId]/playback", () => {
     );
     expect(privateOrDraftRes.status).toBe(404);
     expect(privateOrDraftRes.headers.get("Cache-Control")).toBe("no-store");
+
+    mockGetShortPlaybackUrl.mockResolvedValueOnce({ status: "error" });
+    const errorRes = await GET(
+      new Request(`http://localhost/api/shorts/${VALID_ID}/playback`),
+      { params: Promise.resolve({ videoId: VALID_ID }) },
+    );
+    expect(errorRes.status).toBe(503);
+    expect(errorRes.headers.get("Cache-Control")).toBe("no-store");
+    await expect(errorRes.json()).resolves.toEqual({
+      error: "Could not refresh playback URL.",
+    });
   });
 
   it("returns fresh signed playback URL for ready public Shorts and enforces rate limiting", async () => {

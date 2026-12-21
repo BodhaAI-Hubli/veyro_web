@@ -28,7 +28,7 @@ export interface MultipartUploadResult {
 }
 
 export interface MultipartUploadOptions {
-  isShort?: boolean;
+  showInShorts?: boolean;
   durationSeconds?: number | null;
   width?: number | null;
   height?: number | null;
@@ -765,7 +765,7 @@ export async function uploadVideoMultipart(
               originalFilename: file.name,
               mimeType: file.type,
               fileSizeBytes: file.size,
-              isShort: Boolean(options.isShort),
+              showInShorts: options.showInShorts === true,
               durationSeconds: options.durationSeconds ?? null,
               width: options.width ?? null,
               height: options.height ?? null,

@@ -56,10 +56,10 @@ export async function GET(
     );
   }
 
-  if (result.status === "error") {
+  if (result.status !== "ok") {
     return NextResponse.json(
       { error: "Could not refresh playback URL." },
-      { status: 500, headers: { "Cache-Control": "no-store" } },
+      { status: 503, headers: { "Cache-Control": "no-store" } },
     );
   }
 

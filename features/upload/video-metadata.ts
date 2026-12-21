@@ -1,4 +1,5 @@
 export const SHORT_MAX_DURATION_SECONDS = 60;
+export const MAX_VIDEO_DURATION_SECONDS = 86_400;
 export const SHORT_MAX_SIZE_BYTES = 50 * 1024 * 1024; // 50 MB
 export const REGULAR_MAX_SIZE_BYTES = 100 * 1024 * 1024; // 100 MB
 export const MIN_VIDEO_DIMENSION_PX = 1;
@@ -20,6 +21,26 @@ export type ShortEligibilityInput = {
 };
 
 /**
+ * Clamp an untrusted optional integer into `[min, max]`, returning `null`
+ * whenever absent, non-integer, or out of range (used for non-Short uploads).
+ */
+export function normalizeOptionalIntInRange(
+  value: unknown,
+  min: number,
+  max: number,
+): number | null {
+  if (
+    typeof value !== "number" ||
+    !Number.isSafeInteger(value) ||
+    value < min ||
+    value > max
+  ) {
+    return null;
+  }
+  return value;
+}
+
+/**
  * Normalize raw HTMLVideoElement metadata into database-safe integers or null.
  */
 export function normalizeProbedVideoMetadata(
@@ -29,7 +50,7 @@ export function normalizeProbedVideoMetadata(
 ): ProbedVideoMetadata {
   const durationSeconds =
     Number.isFinite(durationRaw) && durationRaw > 0
-      ? Math.max(1, Math.round(durationRaw))
+      ? Math.max(1, Math.min(MAX_VIDEO_DURATION_SECONDS, Math.round(durationRaw)))
       : null;
 
   const width =
@@ -101,7 +122,7 @@ export function validateShortEligibility(
     return {
       ok: false,
       message:
-        "Could not read video dimensions. Export as H.264 MP4 and try again.",
+        "Could not read video dimensions. Export as H.264 MP4 to qualify for Shorts.",
     };
   }
 
@@ -114,6 +135,42 @@ export function validateShortEligibility(
   }
 
   return { ok: true };
+}
+
+/**
+ * Server-side Short classification with creator opt-out:
+ * - `showInShorts` must be strictly `true` (missing/non-boolean defaults to `false`).
+ * - If `showInShorts === true` on a non-qualifying file, rejects with an error.
+ * - `isShort` is derived ONLY here from validated numbers, never trusted from client `is_short`.
+ */
+export function resolveServerShortClassification(input: {
+  rawShowInShorts: unknown;
+  fileSizeBytes: number;
+  mimeType: string;
+  durationSeconds: number | null;
+  width: number | null;
+  height: number | null;
+}):
+  | { ok: true; isShort: boolean }
+  | { ok: false; message: string } {
+  const showInShorts = input.rawShowInShorts === true;
+  if (!showInShorts) {
+    return { ok: true, isShort: false };
+  }
+
+  const check = validateShortEligibility({
+    fileSizeBytes: input.fileSizeBytes,
+    mimeType: input.mimeType,
+    durationSeconds: input.durationSeconds,
+    width: input.width,
+    height: input.height,
+  });
+
+  if (!check.ok) {
+    return check;
+  }
+
+  return { ok: true, isShort: true };
 }
 
 /**

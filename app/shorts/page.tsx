@@ -34,7 +34,7 @@ async function ShortsContent({ searchParams }: ShortsPageProps) {
     initialShortId: rawId ?? null,
   });
 
-  if (result.status === "error") {
+  if (result.status !== "ok") {
     return (
       <div className="mx-auto max-w-lg px-4 py-16">
         <ErrorState

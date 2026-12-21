@@ -2,15 +2,13 @@
 
 import { useRef, useState } from "react";
 
-import type { UploadMode } from "../types";
-
 interface FileDropzoneProps {
-  mode?: UploadMode;
+  preferShort?: boolean;
   onFileSelect: (file: File) => void;
 }
 
 export default function FileDropzone({
-  mode = "video",
+  preferShort = false,
   onFileSelect,
 }: FileDropzoneProps) {
   const inputRef = useRef<HTMLInputElement>(null);
@@ -54,7 +52,7 @@ export default function FileDropzone({
       </h3>
 
       <p className="mt-2 text-sm text-gray-500">
-        Select a video from your computer.
+        Select an MP4 video from your device.
       </p>
 
       <button
@@ -83,9 +81,9 @@ export default function FileDropzone({
       />
 
       <p className="mt-5 text-xs text-gray-500">
-        {mode === "short"
-          ? "H.264 MP4 · Vertical/Square · Up to 60s · Maximum 50 MB"
-          : "H.264 MP4 · Up to 720p · Maximum 100 MB"}
+        {preferShort
+          ? "H.264 MP4 · Shorts: vertical/square, up to 60s, max 50 MB (normal videos up to 100 MB)"
+          : "H.264 MP4 · Up to 720p · Max 100 MB (Shorts: ≤60s, vertical/square, ≤50 MB)"}
       </p>
     </div>
   );

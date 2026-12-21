@@ -5,10 +5,9 @@ import { useState } from "react";
 import FileDropzone from "./FileDropzone";
 import FilePreview from "./FilePreview";
 import { validateVideoFile } from "./file-validation";
-import type { UploadMode } from "../types";
 
 interface UploadFileStepProps {
-  mode?: UploadMode;
+  preferShort?: boolean;
   file: File | null;
   previewUrl: string;
   onFileSelect: (file: File) => void;
@@ -16,7 +15,7 @@ interface UploadFileStepProps {
 }
 
 export default function UploadFileStep({
-  mode = "video",
+  preferShort = false,
   file,
   previewUrl,
   onFileSelect,
@@ -25,7 +24,7 @@ export default function UploadFileStep({
   const [error, setError] = useState("");
 
   function handleFileSelect(selectedFile: File) {
-    const validationError = validateVideoFile(selectedFile, mode);
+    const validationError = validateVideoFile(selectedFile);
 
     if (validationError) {
       setError(validationError);
@@ -39,13 +38,13 @@ export default function UploadFileStep({
   return (
     <div>
       <h2 className="text-xl font-semibold">
-        {mode === "short" ? "Select your Short" : "Select your video"}
+        {preferShort ? "Select your Short or video" : "Select your video"}
       </h2>
 
       <p className="mt-2 text-sm text-gray-400">
-        {mode === "short"
-          ? "Choose a vertical or square H.264 MP4 up to 60 seconds and 50 MB."
-          : "Drag and drop your MP4 file or browse your device."}
+        {preferShort
+          ? "Qualifying vertical or square H.264 MP4 clips (≤ 60s, ≤ 50 MB) are automatically shown in Shorts."
+          : "Drag and drop your H.264 MP4 file or browse your device."}
       </p>
 
       {file && previewUrl ? (
@@ -58,7 +57,7 @@ export default function UploadFileStep({
           }}
         />
       ) : (
-        <FileDropzone mode={mode} onFileSelect={handleFileSelect} />
+        <FileDropzone preferShort={preferShort} onFileSelect={handleFileSelect} />
       )}
 
       {error && (
