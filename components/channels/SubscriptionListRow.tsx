@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Play } from "lucide-react";
 import { Avatar, TimeAgo } from "@/components/ui";
 import {
+  formatDurationBadge,
   formatFixedUtcDate,
   formatViews,
   getVideoChannel,
@@ -16,6 +17,7 @@ export default function SubscriptionListRow({ video }: { video: FeedVideo }) {
     ? `/channel/${encodeURIComponent(channel.handle)}`
     : null;
   const hasPublishedDate = Boolean(formatFixedUtcDate(video.created_at));
+  const durationLabel = formatDurationBadge(video.duration_seconds);
   const snippet = video.description?.trim() ?? "";
 
   return (
@@ -47,9 +49,11 @@ export default function SubscriptionListRow({ video }: { video: FeedVideo }) {
           </div>
         )}
 
-        <span className="absolute bottom-2 right-2 rounded-md bg-black/80 px-2 py-0.5 text-[10px] font-semibold tracking-wide text-white">
-          VEYRO
-        </span>
+        {durationLabel && (
+          <span className="absolute bottom-2 right-2 rounded-md bg-black/80 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-white">
+            {durationLabel}
+          </span>
+        )}
       </Link>
 
       <div className="min-w-0 flex-1 py-0.5">

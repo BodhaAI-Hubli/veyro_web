@@ -6,6 +6,7 @@ import { useState } from "react";
 import { Play } from "lucide-react";
 import { EmptyState, TimeAgo } from "@/components/ui";
 import {
+  formatDurationBadge,
   formatFixedUtcDate,
   formatViews,
   getVideoChannel,
@@ -128,6 +129,7 @@ export default function RelatedVideosList({
             const hasPublishedDate = Boolean(
               formatFixedUtcDate(video.created_at),
             );
+            const durationLabel = formatDurationBadge(video.duration_seconds);
 
             return (
               <article
@@ -157,6 +159,12 @@ export default function RelatedVideosList({
                         aria-hidden="true"
                       />
                     </div>
+                  )}
+
+                  {durationLabel && (
+                    <span className="absolute bottom-1.5 right-1.5 rounded bg-black/80 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-white">
+                      {durationLabel}
+                    </span>
                   )}
                 </Link>
 

@@ -3,6 +3,13 @@ import { randomUUID } from "node:crypto";
 import { auth } from "@clerk/nextjs/server";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { MAX_VIDEO_SIZE } from "@/lib/b2";
+import {
+  MAX_VIDEO_DIMENSION_PX,
+  MAX_VIDEO_DURATION_SECONDS,
+  MIN_VIDEO_DIMENSION_PX,
+  normalizeOptionalIntInRange,
+  resolveServerShortClassification,
+} from "@/features/upload/video-metadata";
 
 const MAX_FILE_SIZE = MAX_VIDEO_SIZE; // 100MB
 const CREATOR_STORAGE_CAP_BYTES = 2 * 1024 * 1024 * 1024; // 2GB per-creator storage cap
@@ -50,6 +57,22 @@ export async function POST(request: Request) {
         : "";
 
     const fileSizeBytes = body.fileSizeBytes;
+    const rawShowInShorts = body.showInShorts;
+    const durationSeconds = normalizeOptionalIntInRange(
+      body.durationSeconds,
+      1,
+      MAX_VIDEO_DURATION_SECONDS,
+    );
+    const width = normalizeOptionalIntInRange(
+      body.width,
+      MIN_VIDEO_DIMENSION_PX,
+      MAX_VIDEO_DIMENSION_PX,
+    );
+    const height = normalizeOptionalIntInRange(
+      body.height,
+      MIN_VIDEO_DIMENSION_PX,
+      MAX_VIDEO_DIMENSION_PX,
+    );
 
     const audience = body.audience;
     const visibility = body.visibility;
@@ -124,6 +147,26 @@ export async function POST(request: Request) {
         { status: 400 },
       );
     }
+
+    // Compute is_short strictly on the server (never accept is_short from client).
+    // Reject if caller explicitly asks for Shorts (showInShorts === true) on an ineligible file.
+    const shortClassification = resolveServerShortClassification({
+      rawShowInShorts,
+      fileSizeBytes,
+      mimeType,
+      durationSeconds,
+      width,
+      height,
+    });
+
+    if (!shortClassification.ok) {
+      return NextResponse.json(
+        { success: false, message: shortClassification.message },
+        { status: 400 },
+      );
+    }
+
+    const isShort = shortClassification.isShort;
 
     if (!ALLOWED_AUDIENCES.includes(audience)) {
       return NextResponse.json(
@@ -251,6 +294,10 @@ export async function POST(request: Request) {
         original_filename: originalFilename,
         mime_type: mimeType,
         file_size_bytes: fileSizeBytes,
+        is_short: isShort,
+        duration_seconds: durationSeconds,
+        width,
+        height,
         status: "draft",
       })
       .select("id, title, status, visibility, storage_key")

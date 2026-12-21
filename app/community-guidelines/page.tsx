@@ -23,7 +23,7 @@ export default function CommunityGuidelinesPage() {
   return (
     <PolicyPageShell
       title="Community Guidelines"
-      summary={`These guidelines keep ${BRAND_CONFIG.name} safe, welcoming, and practical for viewers and creators. They apply to videos, thumbnails, channel profiles, and comments.`}
+      summary={`These guidelines keep ${BRAND_CONFIG.name} safe, welcoming, and practical for viewers and creators. They apply to videos, Shorts, thumbnails, channel profiles, and comments.`}
       toc={TOC}
     >
       <section id="prohibited" className="scroll-mt-24 space-y-3">
