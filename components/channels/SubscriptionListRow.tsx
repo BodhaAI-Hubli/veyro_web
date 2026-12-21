@@ -1,7 +1,8 @@
 import Image from "next/image";
 import Link from "next/link";
-import { Play } from "lucide-react";
+import { MapPin, Play } from "lucide-react";
 import { Avatar, TimeAgo } from "@/components/ui";
+import { getRegionBySlug } from "@/config/regions";
 import {
   formatDurationBadge,
   formatFixedUtcDate,
@@ -19,6 +20,7 @@ export default function SubscriptionListRow({ video }: { video: FeedVideo }) {
   const hasPublishedDate = Boolean(formatFixedUtcDate(video.created_at));
   const durationLabel = formatDurationBadge(video.duration_seconds);
   const snippet = video.description?.trim() ?? "";
+  const district = getRegionBySlug(video.region);
 
   return (
     <article className="group flex flex-col gap-3 rounded-card border border-white/[0.06] bg-veyro-surface/40 p-3 transition hover:border-white/15 hover:bg-veyro-surface/75 sm:flex-row sm:gap-4">
@@ -66,12 +68,21 @@ export default function SubscriptionListRow({ video }: { video: FeedVideo }) {
           </h3>
         </Link>
 
-        <p className="mt-1 text-xs text-veyro-muted">
-          {formatViews(video.view_count)}
+        <p className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-veyro-muted">
+          <span>{formatViews(video.view_count)}</span>
           {hasPublishedDate && (
             <>
-              {" · "}
+              <span>·</span>
               <TimeAgo dateTime={video.created_at} />
+            </>
+          )}
+          {district && (
+            <>
+              <span>·</span>
+              <span className="inline-flex items-center gap-1 text-veyro-gold">
+                <MapPin className="h-3 w-3" aria-hidden="true" />
+                <span>{district.nameEn}</span>
+              </span>
             </>
           )}
         </p>

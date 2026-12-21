@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
 import { auth } from "@clerk/nextjs/server";
+import { normalizeRegionInput } from "@/config/regions";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { MAX_VIDEO_SIZE } from "@/lib/b2";
 import {
@@ -76,6 +77,7 @@ export async function POST(request: Request) {
 
     const audience = body.audience;
     const visibility = body.visibility;
+    const regionResult = normalizeRegionInput(body.region);
 
     const tags = Array.isArray(body.tags)
       ? [
@@ -148,8 +150,6 @@ export async function POST(request: Request) {
       );
     }
 
-    // Compute is_short strictly on the server (never accept is_short from client).
-    // Reject if caller explicitly asks for Shorts (showInShorts === true) on an ineligible file.
     const shortClassification = resolveServerShortClassification({
       rawShowInShorts,
       fileSizeBytes,
@@ -178,6 +178,13 @@ export async function POST(request: Request) {
     if (!ALLOWED_VISIBILITIES.includes(visibility)) {
       return NextResponse.json(
         { success: false, message: "Invalid video visibility." },
+        { status: 400 },
+      );
+    }
+
+    if (!regionResult.ok) {
+      return NextResponse.json(
+        { success: false, message: regionResult.message },
         { status: 400 },
       );
     }
@@ -290,6 +297,7 @@ export async function POST(request: Request) {
         tags,
         audience,
         visibility,
+        region: regionResult.region,
         storage_key: storageKey,
         original_filename: originalFilename,
         mime_type: mimeType,

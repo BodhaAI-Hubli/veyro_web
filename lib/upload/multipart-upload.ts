@@ -49,6 +49,7 @@ interface UploadMetadata {
   audience: string;
   visibility: string;
   tags: string[];
+  region: string | null;
 }
 
 interface SignedPart {
@@ -753,6 +754,7 @@ export async function uploadVideoMultipart(
         audience: draft.audience,
         visibility: draft.visibility,
         tags: draft.tags,
+        region: draft.region ?? null,
       };
 
       const initialized = await retryWithBackoff(

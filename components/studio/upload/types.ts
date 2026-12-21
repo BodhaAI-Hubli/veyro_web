@@ -21,6 +21,7 @@ export interface UploadDraft {
   audience: VideoAudience | "";
   visibility: VideoVisibility;
   tags: string[];
+  region: string | null;
   earnings: EarningsPreference;
 }
 
@@ -32,6 +33,7 @@ export const INITIAL_UPLOAD_DRAFT: UploadDraft = {
   audience: "",
   visibility: "private",
   tags: [],
+  region: null,
   earnings: "disabled",
 };
 

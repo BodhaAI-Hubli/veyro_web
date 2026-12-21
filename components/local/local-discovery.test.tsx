@@ -1,0 +1,66 @@
+import { describe, expect, it, vi } from "vitest";
+import { renderToStaticMarkup } from "react-dom/server";
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({
+    push: vi.fn(),
+    refresh: vi.fn(),
+  }),
+}));
+
+import VideoCard from "@/components/home/VideoCard";
+import NearYouShelf from "@/components/local/NearYouShelf";
+import type { FeedVideo, GetLocalFeedResult } from "@/features/videos";
+
+const sampleVideo: FeedVideo = {
+  id: "11111111-1111-4111-8111-111111111111",
+  title: "Morning coffee in Chikkamagaluru",
+  status: "ready",
+  visibility: "public",
+  description: "",
+  category: "Travel",
+  language: "Kannada",
+  region: "chikkamagaluru",
+  tags: [],
+  thumbnail_url: null,
+  created_at: "2026-12-20T09:00:00.000Z",
+  view_count: 1200,
+  like_count: 50,
+  channels: {
+    channel_name: "Malnad Lens",
+    handle: "malnadlens",
+    avatar_url: null,
+  },
+};
+
+describe("Local discovery SSR components", () => {
+  it("renders district badge on VideoCard when region is valid", () => {
+    const html = renderToStaticMarkup(<VideoCard video={sampleVideo} />);
+    expect(html).toContain("Chikkamagaluru");
+    expect(html).toContain("Kannada");
+  });
+
+  it("renders compact choose-district prompt when viewer region is unset", () => {
+    const html = renderToStaticMarkup(<NearYouShelf region={null} result={null} />);
+    expect(html).toContain("Near you in Karnataka");
+    expect(html).toContain("Choose your district");
+    expect(html).toContain("Use my location");
+  });
+
+  it("renders Near you shelf when viewer region is set", () => {
+    const result: GetLocalFeedResult = {
+      region: "chikkamagaluru",
+      videos: [{ ...sampleVideo, localTier: "district" }],
+      hasMore: false,
+      loadError: false,
+      tierCounts: { district: 1, neighbor: 0, karnataka: 0 },
+    };
+
+    const html = renderToStaticMarkup(
+      <NearYouShelf region="chikkamagaluru" result={result} />,
+    );
+    expect(html).toContain("Near you · Chikkamagaluru");
+    expect(html).toContain("Your district");
+    expect(html).toContain("Morning coffee in Chikkamagaluru");
+  });
+});

@@ -91,6 +91,11 @@ function clearSavedResume(selectedFile: File | null) {
   }
 }
 
+interface UploadStudioProps {
+  initialMode?: UploadMode;
+  defaultRegion?: string | null;
+}
+
 const EMPTY_PROBED_METADATA: ProbedVideoMetadata = {
   durationSeconds: null,
   width: null,
@@ -99,9 +104,8 @@ const EMPTY_PROBED_METADATA: ProbedVideoMetadata = {
 
 export default function UploadStudio({
   initialMode = "video",
-}: {
-  initialMode?: UploadMode;
-}) {
+  defaultRegion = null,
+}: UploadStudioProps) {
   const router = useRouter();
   const preferShort = initialMode === "short";
   const [creatorShowInShorts, setCreatorShowInShorts] = useState(true);
@@ -119,7 +123,10 @@ export default function UploadStudio({
   const customThumbnailRef = useRef(false);
 
   const [step, setStep] = useState<UploadStep>("details");
-  const [draft, setDraft] = useState<UploadDraft>(INITIAL_UPLOAD_DRAFT);
+  const [draft, setDraft] = useState<UploadDraft>(() => ({
+    ...INITIAL_UPLOAD_DRAFT,
+    region: defaultRegion ?? null,
+  }));
   const [error, setError] = useState("");
 
   // Upload state
@@ -408,14 +415,16 @@ export default function UploadStudio({
       return;
     }
 
-    const shortEligibility = validateShortEligibility({
+    const shortEligibilityForUpload = validateShortEligibility({
       fileSizeBytes: file.size,
       mimeType: file.type,
       durationSeconds: probedMetadata.durationSeconds,
       width: probedMetadata.width,
       height: probedMetadata.height,
     });
-    const showInShorts = Boolean(shortEligibility.ok && creatorShowInShorts);
+    const showInShorts = Boolean(
+      shortEligibilityForUpload.ok && creatorShowInShorts,
+    );
 
     const controller = new AbortController();
     abortControllerRef.current = controller;
@@ -552,7 +561,7 @@ export default function UploadStudio({
 
             <p className="mt-2 text-sm text-gray-400">
               {preferShort
-                ? "Vertical or square H.264 MP4 clips (≤ 60s, ≤ 50 MB) are automatically shown in Shorts."
+                ? "Vertical or square H.264 MP4 up to 60 seconds and 50 MB."
                 : "Share your creativity with the VEYRO community."}
             </p>
           </div>

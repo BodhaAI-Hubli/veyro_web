@@ -237,6 +237,7 @@ describe("features/videos/utils", () => {
         audience: "not_made_for_kids",
         visibility: "unlisted",
         comments_enabled: true,
+        region: null,
       },
     });
 
@@ -300,6 +301,7 @@ describe("features/videos/utils", () => {
         audience: "not_made_for_kids",
         visibility: "public",
         comments_enabled: true,
+        region: null,
       },
     });
 
@@ -323,8 +325,44 @@ describe("features/videos/utils", () => {
         audience: "not_made_for_kids",
         visibility: "private",
         comments_enabled: false,
+        region: null,
       },
     });
+
+    expect(
+      validateVideoMetadataInput({
+        title: "Valid Region",
+        category: "Technology",
+        language: "Kannada",
+        audience: "not_made_for_kids",
+        visibility: "public",
+        region: "mysuru",
+      }),
+    ).toEqual({
+      ok: true,
+      data: {
+        title: "Valid Region",
+        description: "",
+        category: "Technology",
+        language: "Kannada",
+        tags: [],
+        audience: "not_made_for_kids",
+        visibility: "public",
+        comments_enabled: true,
+        region: "mysuru",
+      },
+    });
+
+    expect(
+      validateVideoMetadataInput({
+        title: "Invalid Region",
+        category: "Technology",
+        language: "Kannada",
+        audience: "not_made_for_kids",
+        visibility: "public",
+        region: "mumbai",
+      }).ok,
+    ).toBe(false);
 
     expect(
       validateVideoMetadataInput({

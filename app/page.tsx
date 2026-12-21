@@ -3,9 +3,10 @@ import Header from "@/components/layout/Header";
 import Sidebar from "@/components/layout/Sidebar";
 import MobileBottomNav from "@/components/layout/MobileBottomNav";
 import Footer from "@/components/layout/Footer";
-import VideoGrid from "@/components/home/VideoGrid";
+import NearYouHomeSection from "@/components/home/NearYouHomeSection";
 import ShortsShelf from "@/components/home/ShortsShelf";
-import { VideoGridSkeleton } from "@/components/ui";
+import VideoGrid from "@/components/home/VideoGrid";
+import { Skeleton, VideoGridSkeleton } from "@/components/ui";
 import { normalizeSearchQuery } from "@/features/videos";
 import {
   getPublicShortsShelf,
@@ -36,6 +37,10 @@ export default function HomePage({
 
         <section className="flex min-w-0 flex-1 flex-col">
           <div className="mx-auto w-full max-w-container flex-1 px-4 py-5 sm:px-6 lg:px-8">
+            <Suspense fallback={<Skeleton className="mb-6 h-20 w-full rounded-card" />}>
+              <NearYouHomeSection searchParams={searchParams} />
+            </Suspense>
+
             <Suspense fallback={<VideoGridSkeleton />}>
               <HomeFeed searchParams={searchParams} />
             </Suspense>

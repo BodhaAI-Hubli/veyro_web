@@ -1,3 +1,4 @@
+import { normalizeRegionInput } from "@/config/regions";
 import type {
   FeedChannel,
   FeedVideo,
@@ -39,6 +40,7 @@ export function toFeedVideo(row: PublicVideoRow): FeedVideo {
     description: row.description ?? null,
     category: row.category ?? null,
     language: row.language ?? null,
+    region: row.region ?? null,
     tags: row.tags ?? null,
     thumbnail_url: row.thumbnail_url ?? null,
     duration_seconds:
@@ -412,6 +414,14 @@ export function validateVideoMetadataInput(
   const comments_enabled =
     typeof raw.comments_enabled === "boolean" ? raw.comments_enabled : true;
 
+  const regionResult = normalizeRegionInput(raw.region);
+  if (!regionResult.ok) {
+    return {
+      ok: false,
+      message: regionResult.message,
+    };
+  }
+
   return {
     ok: true,
     data: {
@@ -423,6 +433,7 @@ export function validateVideoMetadataInput(
       audience,
       visibility,
       comments_enabled,
+      region: regionResult.region,
     },
   };
 }

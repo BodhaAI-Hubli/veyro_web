@@ -1,6 +1,7 @@
 import { Suspense } from "react";
-import { Skeleton } from "@/components/ui";
 import UploadStudio from "@/components/studio/upload/UploadStudio";
+import { Skeleton } from "@/components/ui";
+import { getMyChannelDefaultRegion } from "@/features/channels/service";
 
 export const metadata = {
   title: "Upload | VEYRO Studio",
@@ -11,14 +12,23 @@ type UploadPageProps = {
   searchParams: Promise<{ mode?: string | string[] }>;
 };
 
-async function UploadPageContent({ searchParams }: UploadPageProps) {
-  const resolved = await searchParams;
+async function UploadStudioWithDefaults({ searchParams }: UploadPageProps) {
+  const [resolved, defaultRegion] = await Promise.all([
+    searchParams,
+    getMyChannelDefaultRegion(),
+  ]);
   const rawMode = Array.isArray(resolved.mode)
     ? resolved.mode[0]
     : resolved.mode;
   const initialMode = rawMode === "short" ? "short" : "video";
 
-  return <UploadStudio key={initialMode} initialMode={initialMode} />;
+  return (
+    <UploadStudio
+      key={`${initialMode}-${defaultRegion ?? "none"}`}
+      initialMode={initialMode}
+      defaultRegion={defaultRegion}
+    />
+  );
 }
 
 export default function UploadPage(props: UploadPageProps) {
@@ -31,7 +41,7 @@ export default function UploadPage(props: UploadPageProps) {
         </div>
       }
     >
-      <UploadPageContent searchParams={props.searchParams} />
+      <UploadStudioWithDefaults searchParams={props.searchParams} />
     </Suspense>
   );
 }

@@ -266,6 +266,7 @@ export default function WatchPlaybackShell({
         createdAt={video.created_at}
         category={video.category}
         language={video.language}
+        region={video.region}
         tags={video.tags}
       />
 
