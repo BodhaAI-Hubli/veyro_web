@@ -34,10 +34,17 @@ const sampleVideo: FeedVideo = {
 };
 
 describe("Local discovery SSR components", () => {
-  it("renders district badge on VideoCard when region is valid", () => {
+  it("renders district badge and Short badge/link on VideoCard when is_short is true", () => {
     const html = renderToStaticMarkup(<VideoCard video={sampleVideo} />);
     expect(html).toContain("Chikkamagaluru");
     expect(html).toContain("Kannada");
+
+    const shortHtml = renderToStaticMarkup(
+      <VideoCard video={{ ...sampleVideo, is_short: true, region: "dharwad" }} />,
+    );
+    expect(shortHtml).toContain("Short");
+    expect(shortHtml).toContain("Dharwad");
+    expect(shortHtml).toContain("/shorts?v=11111111-1111-4111-8111-111111111111");
   });
 
   it("renders compact choose-district prompt when viewer region is unset", () => {

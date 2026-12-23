@@ -3,7 +3,7 @@
 -- Adds optional Karnataka district slug columns (videos.region, channels.region),
 -- validated CHECK constraints for the 31 official Karnataka districts,
 -- additive column-level INSERT/UPDATE grants for authenticated creators,
--- and a partial index for the Local feed (ready, public, non-Short).
+-- and a partial index for the Local feed (ready, public videos & Shorts).
 --
 -- Leaves guard_video_immutable_columns() untouched: it is a blocklist, and
 -- region is intentionally omitted from it so creators can edit video region.
@@ -125,11 +125,11 @@ GRANT INSERT (region), UPDATE (region) ON public.videos TO authenticated;
 GRANT INSERT (region), UPDATE (region) ON public.channels TO authenticated;
 
 -- =====================================================================
--- 4. Partial index for hyper-local feed (ready, public, non-Short)
+-- 4. Partial index for hyper-local feed (ready, public videos & Shorts)
 -- =====================================================================
 CREATE INDEX IF NOT EXISTS idx_videos_local_ready_public
   ON public.videos (region, created_at DESC, id DESC)
-  WHERE status = 'ready' AND visibility = 'public' AND is_short = false;
+  WHERE status = 'ready' AND visibility = 'public' AND region IS NOT NULL;
 
 -- =====================================================================
 -- Verification Queries (run manually after applying)

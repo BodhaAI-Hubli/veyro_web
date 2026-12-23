@@ -230,8 +230,7 @@ async function queryLocalTierRows(
     .from("videos")
     .select(PUBLIC_VIDEO_FEED_SELECT)
     .eq("status", "ready")
-    .eq("visibility", "public")
-    .eq("is_short", false);
+    .eq("visibility", "public");
 
   query =
     regions.length === 1

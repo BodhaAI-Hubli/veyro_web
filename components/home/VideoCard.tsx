@@ -23,11 +23,14 @@ export default function VideoCard({ video }: { video: FeedVideo }) {
   const hasPublishedDate = Boolean(formatFixedUtcDate(video.created_at));
   const district = getRegionBySlug(video.region);
   const durationLabel = formatDurationBadge(video.duration_seconds);
+  const videoHref = video.is_short
+    ? `/shorts?v=${encodeURIComponent(video.id)}`
+    : `/watch/${video.id}`;
 
   return (
     <article className="group min-w-0">
       <Link
-        href={`/watch/${video.id}`}
+        href={videoHref}
         aria-label={`Watch ${video.title}`}
         className="block rounded-control focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral"
       >
@@ -95,7 +98,7 @@ export default function VideoCard({ video }: { video: FeedVideo }) {
 
         <div className="min-w-0 flex-1">
           <Link
-            href={`/watch/${video.id}`}
+            href={videoHref}
             className="rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral"
           >
             <h3 className="line-clamp-2 text-sm font-semibold leading-5 text-white transition group-hover:text-veyro-gold">
@@ -126,8 +129,13 @@ export default function VideoCard({ video }: { video: FeedVideo }) {
             )}
           </p>
 
-          {(video.language || district) && (
+          {(video.is_short || video.language || district) && (
             <div className="mt-2 flex flex-wrap items-center gap-1.5">
+              {video.is_short && (
+                <span className="inline-block rounded-md border border-veyro-coral/35 bg-veyro-coral/15 px-2 py-1 text-[10px] font-semibold text-veyro-coral">
+                  Short
+                </span>
+              )}
               {video.language && (
                 <span className="inline-block rounded-md border border-white/10 px-2 py-1 text-[10px] text-veyro-secondary">
                   {video.language}

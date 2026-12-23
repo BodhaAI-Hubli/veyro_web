@@ -135,7 +135,7 @@ describe("features/videos/service local feed", () => {
     expect(mockFrom).not.toHaveBeenCalled();
   });
 
-  it("orders district -> neighbor -> rest of Karnataka and enforces is_short=false", async () => {
+  it("orders district -> neighbor -> rest of Karnataka and includes both regular videos and Shorts", async () => {
     const rows = [
       makeRow("v-karnataka", "belagavi", "2026-12-20T12:00:00.000Z"),
       makeRow("v-neighbor", "mandya", "2026-12-20T11:00:00.000Z"),
@@ -157,17 +157,19 @@ describe("features/videos/service local feed", () => {
     expect(result.region).toBe("mysuru");
     expect(result.loadError).toBe(false);
     expect(result.videos.map((v) => v.id)).toEqual([
+      "v-short",
       "v-district",
       "v-neighbor",
       "v-karnataka",
     ]);
     expect(result.videos.map((v) => v.localTier)).toEqual([
       "district",
+      "district",
       "neighbor",
       "karnataka",
     ]);
     expect(result.tierCounts).toEqual({
-      district: 1,
+      district: 2,
       neighbor: 1,
       karnataka: 1,
     });
