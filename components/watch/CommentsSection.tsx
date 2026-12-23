@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Lock, MessageSquare } from "lucide-react";
+import { ArrowDownWideNarrow, Lock, MessageSquare } from "lucide-react";
 import { Button } from "@/components/ui";
 import {
   MAX_COMMENT_LENGTH,
@@ -19,12 +19,21 @@ interface CommentsSectionProps {
   isSignedIn: boolean;
 }
 
+type CommentSortOption = "newest";
+
+// Future sort slot: add `{ id: "top", label: "Top" }` here once comment likes exist.
+const COMMENT_SORT_OPTIONS: ReadonlyArray<{
+  id: CommentSortOption;
+  label: string;
+}> = [{ id: "newest", label: "Newest" }];
+
 export default function CommentsSection({
   videoId,
   initialData,
   isSignedIn,
 }: CommentsSectionProps) {
   const router = useRouter();
+  const [sortBy, setSortBy] = useState<CommentSortOption>("newest");
   const [comments, setComments] = useState<VideoComment[]>(initialData.comments);
   const [totalCount, setTotalCount] = useState(initialData.totalCount);
   const [page, setPage] = useState(initialData.page);
@@ -159,10 +168,35 @@ export default function CommentsSection({
   return (
     <section aria-label="Comments" className="mt-6 space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="flex items-center gap-2 text-base font-bold text-white">
-          <MessageSquare size={18} className="text-veyro-coral" aria-hidden="true" />
-          <span>{formatCompactCount(totalCount)} Comments</span>
-        </h2>
+        <div className="flex flex-wrap items-center gap-3">
+          <h2 className="flex items-center gap-2 text-base font-bold text-white">
+            <MessageSquare size={18} className="text-veyro-coral" aria-hidden="true" />
+            <span>{formatCompactCount(totalCount)} Comments</span>
+          </h2>
+
+          <div
+            role="group"
+            aria-label="Sort comments"
+            className="flex items-center gap-1.5"
+          >
+            {COMMENT_SORT_OPTIONS.map((option) => (
+              <button
+                key={option.id}
+                type="button"
+                onClick={() => setSortBy(option.id)}
+                aria-pressed={sortBy === option.id}
+                className={`inline-flex min-h-10 items-center gap-1.5 rounded-pill border px-3 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral ${
+                  sortBy === option.id
+                    ? "border-white/20 bg-veyro-surface text-white"
+                    : "border-transparent bg-transparent text-veyro-muted hover:text-white"
+                }`}
+              >
+                <ArrowDownWideNarrow size={14} aria-hidden="true" />
+                <span>{option.label}</span>
+              </button>
+            ))}
+          </div>
+        </div>
 
         {!commentsEnabled && isVideoOwner && (
           <Link

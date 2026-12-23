@@ -5,7 +5,7 @@ export default function WatchSkeleton() {
     <div
       role="status"
       aria-label="Loading video"
-      className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_336px] lg:items-start xl:grid-cols-[minmax(0,1fr)_384px] 2xl:grid-cols-[minmax(0,1fr)_402px]"
+      className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_400px] lg:items-start"
     >
       <div className="@container space-y-3">
         <Skeleton rounded="md" className="aspect-video w-full" />

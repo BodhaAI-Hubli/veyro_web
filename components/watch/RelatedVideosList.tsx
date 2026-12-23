@@ -22,6 +22,8 @@ interface RelatedVideosListProps {
   currentChannelName?: string | null;
   currentChannelHandle?: string | null;
   currentLanguage?: string | null;
+  autoplayEnabled?: boolean;
+  onToggleAutoplay?: (enabled: boolean) => void;
 }
 
 export default function RelatedVideosList({
@@ -29,6 +31,8 @@ export default function RelatedVideosList({
   currentChannelName,
   currentChannelHandle,
   currentLanguage,
+  autoplayEnabled = false,
+  onToggleAutoplay,
 }: RelatedVideosListProps) {
   const [activeFilter, setActiveFilter] = useState<RelatedVideosFilter>("all");
 
@@ -60,6 +64,31 @@ export default function RelatedVideosList({
     <aside aria-label="More videos" className="min-w-0 space-y-3">
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-base font-bold text-white">Up next</h2>
+
+        {onToggleAutoplay && (
+          <button
+            type="button"
+            role="switch"
+            aria-checked={autoplayEnabled}
+            aria-label="Autoplay next video"
+            onClick={() => onToggleAutoplay(!autoplayEnabled)}
+            className="inline-flex min-h-10 items-center gap-2 rounded-pill px-2 text-xs font-medium text-veyro-secondary transition hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral"
+          >
+            <span>Autoplay</span>
+            <span
+              aria-hidden="true"
+              className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-pill transition ${
+                autoplayEnabled ? "bg-veyro-coral" : "bg-veyro-surface"
+              }`}
+            >
+              <span
+                className={`inline-block h-3.5 w-3.5 rounded-full bg-white transition ${
+                  autoplayEnabled ? "translate-x-4" : "translate-x-1"
+                }`}
+              />
+            </span>
+          </button>
+        )}
       </div>
 
       {videos.length > 0 && (hasChannelChip || hasLanguageChip) && (

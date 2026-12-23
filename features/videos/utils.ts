@@ -250,6 +250,78 @@ export function filterAndSortVideos(
   });
 }
 
+function getCreatedAtMs(value: string | null | undefined): number {
+  if (!value) return 0;
+  const parsed = new Date(value).getTime();
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function normalizeHandle(value: string | null | undefined): string | null {
+  const trimmed = value?.trim().replace(/^@+/, "").toLowerCase();
+  return trimmed || null;
+}
+
+function normalizeTextToken(value: string | null | undefined): string | null {
+  const trimmed = value?.trim().toLowerCase();
+  return trimmed || null;
+}
+
+/**
+ * Order "Up next" candidates by:
+ * 1) same channel, 2) same region, 3) same category, 4) newest.
+ * Excludes the current video, Shorts, private/unlisted, and non-ready items.
+ * Capped at 20 items max.
+ */
+export function orderUpNextVideos(
+  candidates: FeedVideo[],
+  currentVideo: {
+    id: string;
+    channels?: FeedChannel | FeedChannel[] | null;
+    region?: string | null;
+    category?: string | null;
+  },
+  limit = 20,
+): FeedVideo[] {
+  const safeLimit = Math.max(1, Math.min(20, Math.floor(limit)));
+  const currentHandle = normalizeHandle(
+    getVideoChannel({ channels: currentVideo.channels ?? null } as FeedVideo)
+      ?.handle,
+  );
+  const currentRegion = normalizeTextToken(currentVideo.region);
+  const currentCategory = normalizeTextToken(currentVideo.category);
+
+  const eligible = candidates.filter((item) => {
+    if (item.id === currentVideo.id) return false;
+    if (item.is_short) return false;
+    if (item.visibility && item.visibility !== "public") return false;
+    if (item.status && item.status !== "ready") return false;
+    return true;
+  });
+
+  const getTier = (item: FeedVideo): number => {
+    const itemHandle = normalizeHandle(getVideoChannel(item)?.handle);
+    if (currentHandle && itemHandle && itemHandle === currentHandle) return 0;
+
+    const itemRegion = normalizeTextToken(item.region);
+    if (currentRegion && itemRegion && itemRegion === currentRegion) return 1;
+
+    const itemCategory = normalizeTextToken(item.category);
+    if (currentCategory && itemCategory && itemCategory === currentCategory) {
+      return 2;
+    }
+
+    return 3;
+  };
+
+  return [...eligible]
+    .sort((a, b) => {
+      const tierDiff = getTier(a) - getTier(b);
+      if (tierDiff !== 0) return tierDiff;
+      return getCreatedAtMs(b.created_at) - getCreatedAtMs(a.created_at);
+    })
+    .slice(0, safeLimit);
+}
+
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

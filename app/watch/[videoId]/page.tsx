@@ -8,6 +8,7 @@ import Sidebar from "@/components/layout/Sidebar";
 import Footer from "@/components/layout/Footer";
 import WatchPlaybackShell from "@/components/watch/WatchPlaybackShell";
 import WatchSkeleton from "@/components/watch/WatchSkeleton";
+import { parseTimestampParam } from "@/components/watch/watch-player-utils";
 import { listVideoComments } from "@/features/comments/service";
 import { formatUploadDate, getVideoChannel } from "@/features/videos";
 import {
@@ -17,6 +18,7 @@ import {
 
 type WatchPageProps = {
   params: Promise<{ videoId: string }>;
+  searchParams?: Promise<{ t?: string | string[] }>;
 };
 
 export async function generateMetadata({
@@ -47,7 +49,7 @@ export async function generateMetadata({
   };
 }
 
-export default function WatchPage({ params }: WatchPageProps) {
+export default function WatchPage({ params, searchParams }: WatchPageProps) {
   return (
     <main className="flex min-h-screen flex-col bg-veyro-bg pb-20 text-white lg:pb-0">
       <Header />
@@ -58,7 +60,7 @@ export default function WatchPage({ params }: WatchPageProps) {
         <section className="flex min-w-0 flex-1 flex-col">
           <div className="mx-auto w-full max-w-container flex-1 px-4 py-5 sm:px-6 lg:px-8">
             <Suspense fallback={<WatchSkeleton />}>
-              <WatchContent params={params} />
+              <WatchContent params={params} searchParams={searchParams} />
             </Suspense>
           </div>
 
@@ -71,8 +73,13 @@ export default function WatchPage({ params }: WatchPageProps) {
   );
 }
 
-async function WatchContent({ params }: WatchPageProps) {
-  const [{ videoId }, { userId }] = await Promise.all([params, auth()]);
+async function WatchContent({ params, searchParams }: WatchPageProps) {
+  const [{ videoId }, resolvedSearch, { userId }] = await Promise.all([
+    params,
+    searchParams ? searchParams : Promise.resolve(undefined),
+    auth(),
+  ]);
+  const initialStartSeconds = parseTimestampParam(resolvedSearch?.t);
   const result = await getVideoById(videoId);
 
   if (result.status === "not_found") {
@@ -102,6 +109,7 @@ async function WatchContent({ params }: WatchPageProps) {
       channelHandle={channelHandle}
       channelHref={channelHref}
       uploadDate={uploadDate}
+      initialStartSeconds={initialStartSeconds}
       initialComments={initialComments}
       relatedVideos={relatedVideos}
     />

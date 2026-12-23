@@ -29,6 +29,7 @@ import {
   canWatchVideo,
   isUuid,
   normalizeSearchQuery,
+  orderUpNextVideos,
   toFeedVideo,
   validateVideoMetadataInput,
 } from "./utils";
@@ -476,7 +477,7 @@ export async function getVideoById(
   const [posterUrl, feedResult, subscribedByViewer, likedByViewer] =
     await Promise.all([
       resolvePublicThumbnailUrl(row),
-      getPublicVideos(9),
+      getPublicVideos(20),
       viewerProfileId &&
       client !== publicSupabase &&
       viewerProfileId !== row.profile_id
@@ -536,9 +537,7 @@ export async function getVideoById(
     ),
   };
 
-  const relatedVideos = feedResult.videos
-    .filter((item) => item.id !== row.id)
-    .slice(0, 8);
+  const relatedVideos = orderUpNextVideos(feedResult.videos, watchVideo, 20);
 
   if (!playbackUrl) {
     return {

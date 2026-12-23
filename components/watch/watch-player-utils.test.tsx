@@ -9,16 +9,31 @@ vi.mock("next/navigation", () => ({
 }));
 
 import type { ListVideoCommentsResult } from "@/features/comments";
-import type { WatchVideoData } from "@/features/videos";
+import { orderUpNextVideos, type FeedVideo, type WatchVideoData } from "@/features/videos";
 import ExpandableDescription from "./ExpandableDescription";
 import VideoPlayer from "./VideoPlayer";
 import WatchActionRow from "./WatchActionRow";
 import WatchPlaybackShell from "./WatchPlaybackShell";
 import {
+  buildWatchShareUrl,
+  buildWhatsAppShareUrl,
+  clampStartTimeSeconds,
   classifyVideoAspectRatio,
   filterRelatedVideos,
+  getDefaultAutoplayEnabled,
+  getResumeStorageKey,
   getWatchOverflowMenuItems,
+  parseTimestampParam,
+  pickAutoplayTarget,
+  readSavedPlaybackRate,
+  readSavedResumePosition,
+  readSavedTheaterMode,
   shareOrCopyLink,
+  shouldClearResumePosition,
+  shouldIgnoreWatchShortcut,
+  writeSavedPlaybackRate,
+  writeSavedResumePosition,
+  writeSavedTheaterMode,
 } from "./watch-player-utils";
 
 describe("classifyVideoAspectRatio", () => {
@@ -218,7 +233,7 @@ describe("Watch player & action bar SSR markup", () => {
       />,
     );
 
-    expect(html).toContain('lg:grid-cols-[minmax(0,1fr)_336px]');
+    expect(html).toContain('lg:grid-cols-[minmax(0,1fr)_400px]');
     expect(html).toContain("@container");
     expect(html).toContain("@[640px]:flex-row");
     expect(html).toContain("line-clamp-2");
@@ -231,7 +246,12 @@ describe("Watch player & action bar SSR markup", () => {
     // Channel row
     expect(html).toContain("10 subscribers");
     expect(html).toContain("Subscribe");
-    // Action row renders only Like, Share, and the more menu inside snap-scrolling toolbar
+    // Comments sort control: Newest only (no Top yet)
+    expect(html).toContain("Newest");
+    expect(html).not.toContain(">Top<");
+    // Autoplay switch in Up next header
+    expect(html).toContain('aria-label="Autoplay next video"');
+    // Action row renders Like, Share, desktop Theater toggle, and More menu inside snap-scrolling toolbar
     expect(html).toContain('role="toolbar"');
     expect(html).toContain("overflow-x-auto");
     expect(html).toContain("snap-x");
@@ -239,7 +259,7 @@ describe("Watch player & action bar SSR markup", () => {
     expect(html).toContain('aria-label="Like video"');
     expect(html).toContain('aria-label="Share video"');
     expect(html).toContain('aria-label="More video actions"');
-    expect(html).not.toContain('aria-label="Theater mode"');
+    expect(html).toContain('aria-label="Theater mode"');
     expect(html).not.toContain("Dislike");
     expect(html).not.toContain("Save");
     expect(html).not.toContain("Playlist");
@@ -247,12 +267,13 @@ describe("Watch player & action bar SSR markup", () => {
     expect(html).not.toContain("Tip");
     expect(html).not.toContain("Audio Mode");
 
-    // Non-owner overflow menu contains only Report
+    // Non-owner overflow menu includes Report and Keyboard shortcuts
     expect(getWatchOverflowMenuItems({ isOwnChannel: false })).toEqual([
       { id: "report", label: "Report" },
+      { id: "shortcuts", label: "Keyboard shortcuts (?)" },
     ]);
 
-    // Owner hides Subscribe and Report (plus overflow menu)
+    // Owner hides Subscribe and Report (keeps shortcuts menu item accessible)
     const ownerHtml = renderToStaticMarkup(
       <WatchPlaybackShell
         video={{ ...video, isOwnChannel: true }}
@@ -268,11 +289,12 @@ describe("Watch player & action bar SSR markup", () => {
     );
 
     expect(ownerHtml).not.toContain("Subscribe");
-    expect(ownerHtml).not.toContain('aria-label="More video actions"');
-    expect(ownerHtml).not.toContain("Report");
-    expect(getWatchOverflowMenuItems({ isOwnChannel: true })).toEqual([]);
+    expect(ownerHtml).not.toContain('aria-label="Report video"');
+    expect(getWatchOverflowMenuItems({ isOwnChannel: true })).toEqual([
+      { id: "shortcuts", label: "Keyboard shortcuts (?)" },
+    ]);
 
-    // WatchActionRow renders strictly Like, Share, and More for non-owners
+    // WatchActionRow renders Like, Share, and More cleanly
     const actionRowHtml = renderToStaticMarkup(
       <WatchActionRow
         videoId={video.id}
@@ -289,7 +311,7 @@ describe("Watch player & action bar SSR markup", () => {
     expect(actionRowHtml).toContain('aria-label="Share video"');
     expect(actionRowHtml).toContain('aria-label="More video actions"');
 
-    // ExpandableDescription omits district pill when region is unset/invalid and shows real Karnataka district when set
+    // ExpandableDescription omits district pill when region is unset/invalid
     const withoutRegionHtml = renderToStaticMarkup(
       <ExpandableDescription
         title="No Region"
@@ -307,10 +329,6 @@ describe("Watch player & action bar SSR markup", () => {
       />,
     );
     expect(withoutRegionHtml).not.toContain("/local?region=");
-
-    expect(
-      getWatchOverflowMenuItems({ isOwnChannel: false }),
-    ).toHaveLength(1);
   });
 
   it("filters Up Next videos by all, channel handle, and language cleanly", () => {
@@ -382,5 +400,233 @@ describe("Watch player & action bar SSR markup", () => {
         language: "kannada",
       }).map((v) => v.id),
     ).toEqual(["a1", "a2"]);
+  });
+});
+
+describe("Watch player upgrade utilities", () => {
+  it("ignores keyboard shortcuts inside inputs, textareas, selects, and contenteditable elements", () => {
+    expect(shouldIgnoreWatchShortcut(null)).toBe(false);
+    expect(shouldIgnoreWatchShortcut({ tagName: "BUTTON" } as unknown as EventTarget)).toBe(false);
+    expect(shouldIgnoreWatchShortcut({ tagName: "INPUT" } as unknown as EventTarget)).toBe(true);
+    expect(shouldIgnoreWatchShortcut({ tagName: "textarea" } as unknown as EventTarget)).toBe(true);
+    expect(shouldIgnoreWatchShortcut({ tagName: "SELECT" } as unknown as EventTarget)).toBe(true);
+    expect(
+      shouldIgnoreWatchShortcut({
+        tagName: "DIV",
+        isContentEditable: true,
+      } as unknown as EventTarget),
+    ).toBe(true);
+    expect(
+      shouldIgnoreWatchShortcut({
+        tagName: "SPAN",
+        closest: (selector: string) =>
+          selector.includes("contenteditable") ? {} : null,
+      } as unknown as EventTarget),
+    ).toBe(true);
+  });
+
+  it("persists speed and theater mode and survives localStorage failures", () => {
+    const map = new Map<string, string>();
+    const workingStorage = {
+      getItem: (k: string) => map.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        map.set(k, v);
+      },
+    };
+
+    expect(writeSavedPlaybackRate(1.5, workingStorage)).toBe(true);
+    expect(readSavedPlaybackRate(workingStorage)).toBe(1.5);
+    expect(writeSavedPlaybackRate(3, workingStorage)).toBe(false);
+    expect(readSavedPlaybackRate(workingStorage)).toBe(1.5);
+
+    expect(writeSavedTheaterMode(true, workingStorage)).toBe(true);
+    expect(readSavedTheaterMode(workingStorage)).toBe(true);
+
+    const brokenStorage = {
+      getItem: () => {
+        throw new Error("SecurityError");
+      },
+      setItem: () => {
+        throw new Error("QuotaExceededError");
+      },
+    };
+
+    expect(readSavedPlaybackRate(brokenStorage)).toBe(1);
+    expect(writeSavedPlaybackRate(1.25, brokenStorage)).toBe(false);
+    expect(readSavedTheaterMode(brokenStorage)).toBe(false);
+    expect(writeSavedTheaterMode(true, brokenStorage)).toBe(false);
+  });
+
+  it("parses and clamps ?t= URL timestamps cleanly", () => {
+    expect(parseTimestampParam("0")).toBe(0);
+    expect(parseTimestampParam("83")).toBe(83);
+    expect(parseTimestampParam(["120"])).toBe(120);
+    expect(parseTimestampParam("-5")).toBeNull();
+    expect(parseTimestampParam("12.5")).toBeNull();
+    expect(parseTimestampParam("1m30s")).toBeNull();
+    expect(parseTimestampParam("")).toBeNull();
+
+    expect(clampStartTimeSeconds(83, 120)).toBe(83);
+    expect(clampStartTimeSeconds(200, 120)).toBe(119);
+    expect(clampStartTimeSeconds(10, null)).toBe(10);
+    expect(clampStartTimeSeconds(-1, 120)).toBeNull();
+  });
+
+  it("saves resume position and clears it at 95% watched", () => {
+    const map = new Map<string, string>();
+    const storage = {
+      getItem: (k: string) => map.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        map.set(k, v);
+      },
+      removeItem: (k: string) => {
+        map.delete(k);
+      },
+    };
+
+    expect(shouldClearResumePosition(94, 100)).toBe(false);
+    expect(shouldClearResumePosition(95, 100)).toBe(true);
+
+    expect(writeSavedResumePosition("vid-1", 3, 100, storage)).toBe("ignored");
+    expect(writeSavedResumePosition("vid-1", 42, 100, storage)).toBe("saved");
+    expect(readSavedResumePosition("vid-1", storage)).toBe(42);
+    expect(map.has(getResumeStorageKey("vid-1"))).toBe(true);
+
+    expect(writeSavedResumePosition("vid-1", 95, 100, storage)).toBe("cleared");
+    expect(readSavedResumePosition("vid-1", storage)).toBeNull();
+    expect(map.has(getResumeStorageKey("vid-1"))).toBe(false);
+  });
+
+  it("respects Data Saver for autoplay default and never targets Shorts or private items", () => {
+    expect(getDefaultAutoplayEnabled({ saveData: true })).toBe(false);
+    expect(getDefaultAutoplayEnabled({ saveData: false })).toBe(true);
+
+    const candidates: FeedVideo[] = [
+      {
+        id: "short-1",
+        title: "Vertical Short",
+        status: "ready",
+        visibility: "public",
+        is_short: true,
+        description: null,
+        category: "Music",
+        language: "Kannada",
+        tags: null,
+        thumbnail_url: null,
+        created_at: "2026-12-20T10:00:00.000Z",
+        view_count: 10,
+        like_count: 1,
+        channels: null,
+      },
+      {
+        id: "priv-1",
+        title: "Private Video",
+        status: "ready",
+        visibility: "private",
+        is_short: false,
+        description: null,
+        category: "Music",
+        language: "Kannada",
+        tags: null,
+        thumbnail_url: null,
+        created_at: "2026-12-20T09:00:00.000Z",
+        view_count: 10,
+        like_count: 1,
+        channels: null,
+      },
+      {
+        id: "pub-1",
+        title: "Public Regular",
+        status: "ready",
+        visibility: "public",
+        is_short: false,
+        description: null,
+        category: "Music",
+        language: "Kannada",
+        tags: null,
+        thumbnail_url: null,
+        created_at: "2026-12-20T08:00:00.000Z",
+        view_count: 10,
+        like_count: 1,
+        channels: null,
+      },
+    ];
+
+    expect(pickAutoplayTarget(candidates)?.id).toBe("pub-1");
+    expect(pickAutoplayTarget(candidates.slice(0, 2))).toBeNull();
+  });
+
+  it("builds Share and WhatsApp URLs with optional ?t= timestamp", () => {
+    const plain = buildWatchShareUrl("https://veyro.in", "vid-99");
+    expect(plain).toBe("https://veyro.in/watch/vid-99");
+
+    const withTime = buildWatchShareUrl("https://veyro.in/", "vid-99", {
+      startAtSeconds: 83.7,
+    });
+    expect(withTime).toBe("https://veyro.in/watch/vid-99?t=83");
+
+    const wa = buildWhatsAppShareUrl("Karnataka Travel", withTime);
+    expect(wa).toBe(
+      `https://wa.me/?text=${encodeURIComponent("Karnataka Travel https://veyro.in/watch/vid-99?t=83")}`,
+    );
+  });
+
+  it("orders Up next by same channel, same region, same category, then newest (max 20, no Shorts/private/unlisted)", () => {
+    const makeCandidate = (
+      id: string,
+      overrides: Partial<FeedVideo> = {},
+    ): FeedVideo => ({
+      id,
+      title: id,
+      status: "ready",
+      visibility: "public",
+      is_short: false,
+      description: null,
+      category: "Other",
+      language: "Kannada",
+      region: "mysuru",
+      tags: null,
+      thumbnail_url: null,
+      created_at: "2026-12-10T10:00:00.000Z",
+      view_count: 10,
+      like_count: 1,
+      channels: { channel_name: "Other", handle: "other", avatar_url: null },
+      ...overrides,
+    });
+
+    const current = {
+      id: "cur",
+      category: "Tech",
+      region: "dharwad",
+      channels: { channel_name: "Me", handle: "me", avatar_url: null },
+    };
+
+    const items: FeedVideo[] = [
+      makeCandidate("cur"),
+      makeCandidate("short-skip", { is_short: true }),
+      makeCandidate("priv-skip", { visibility: "private" }),
+      makeCandidate("unlisted-skip", { visibility: "unlisted" }),
+      makeCandidate("newest-fallback", { created_at: "2026-12-20T10:00:00.000Z" }),
+      makeCandidate("same-category", { category: "tech", created_at: "2026-12-11T10:00:00.000Z" }),
+      makeCandidate("same-region", { region: "dharwad", created_at: "2026-12-11T10:00:00.000Z" }),
+      makeCandidate("same-channel", {
+        channels: { channel_name: "Me", handle: "ME", avatar_url: null },
+        created_at: "2026-12-09T10:00:00.000Z",
+      }),
+    ];
+
+    expect(orderUpNextVideos(items, current, 20).map((v) => v.id)).toEqual([
+      "same-channel",
+      "same-region",
+      "same-category",
+      "newest-fallback",
+    ]);
+
+    const many = Array.from({ length: 25 }, (_, i) =>
+      makeCandidate(`v-${i}`, {
+        created_at: `2026-12-${String((i % 20) + 1).padStart(2, "0")}T10:00:00.000Z`,
+      }),
+    );
+    expect(orderUpNextVideos(many, current, 30)).toHaveLength(20);
   });
 });

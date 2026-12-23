@@ -50,6 +50,7 @@ export {
   isUuid,
   matchesCategory,
   normalizeSearchQuery,
+  orderUpNextVideos,
   timeAgo,
   toFeedVideo,
   validateVideoMetadataInput,

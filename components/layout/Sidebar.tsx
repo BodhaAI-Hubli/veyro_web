@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -16,7 +16,14 @@ import {
   PanelLeftOpen,
 } from "lucide-react";
 import { IconButton } from "@/components/ui";
-import { isSidebarLinkActive } from "./nav-utils";
+import {
+  getDrawerScrimClassName,
+  handleDrawerKeyDown,
+  isOverlaySidebarRoute,
+  isSidebarLinkActive,
+  lockDocumentScrollWithoutShift,
+  shouldUseDrawerScrimBlur,
+} from "./nav-utils";
 
 type NavItem = {
   label: string;
@@ -115,10 +122,100 @@ function NavigationLink({
   );
 }
 
+function SidebarNavigation({
+  pathname,
+  collapsed,
+  onNavigate,
+}: {
+  pathname: string;
+  collapsed: boolean;
+  onNavigate?: () => void;
+}) {
+  return (
+    <>
+      <div className="space-y-1">
+        {mainItems.map((item) => (
+          <NavigationLink
+            key={item.label}
+            item={item}
+            collapsed={collapsed}
+            active={item.href ? isSidebarLinkActive(pathname, item.href) : false}
+            onNavigate={onNavigate}
+          />
+        ))}
+      </div>
+
+      <div className="my-4 border-t border-slate-800" />
+
+      <SectionHeading collapsed={collapsed}>You</SectionHeading>
+
+      <div className="space-y-1">
+        {accountItems.map((item) => (
+          <NavigationLink
+            key={item.label}
+            item={item}
+            collapsed={collapsed}
+            active={item.href ? isSidebarLinkActive(pathname, item.href) : false}
+            onNavigate={onNavigate}
+          />
+        ))}
+      </div>
+
+      <div className="my-4 border-t border-slate-800" />
+
+      <SectionHeading collapsed={collapsed}>Creator tools</SectionHeading>
+
+      <div className="space-y-1">
+        {creatorItems.map((item) => (
+          <NavigationLink
+            key={item.label}
+            item={item}
+            collapsed={collapsed}
+            active={item.href ? isSidebarLinkActive(pathname, item.href) : false}
+            onNavigate={onNavigate}
+          />
+        ))}
+      </div>
+
+      {!collapsed && (
+        <div className="mx-2 mb-4 mt-6 rounded-control border border-slate-800 bg-gradient-to-br from-veyro-surface to-veyro-bg p-3">
+          <p className="text-sm font-semibold text-white">Made for creators</p>
+          <p className="mt-1 text-xs leading-5 text-slate-400">
+            Watch. Create. Belong.
+          </p>
+          <div className="mt-3 h-1 overflow-hidden rounded-pill bg-slate-700">
+            <div className="h-full w-2/3 rounded-pill bg-gradient-to-r from-veyro-coral to-veyro-gold" />
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
 export default function Sidebar() {
   const pathname = usePathname();
+  const overlayOnly = isOverlaySidebarRoute(pathname);
+
   const [collapsed, setCollapsed] = useState(false);
-  const [mobileOpen, setMobileOpen] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [scrimBlurEnabled, setScrimBlurEnabled] = useState(false);
+
+  const drawerRef = useRef<HTMLElement | null>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+  const prevPathnameRef = useRef(pathname);
+
+  const closeDrawer = useCallback((restoreFocus = true) => {
+    setDrawerOpen(false);
+    if (restoreFocus) {
+      const target = previousFocusRef.current;
+      previousFocusRef.current = null;
+      if (target && target.isConnected && typeof target.focus === "function") {
+        queueMicrotask(() => target.focus());
+      }
+    } else {
+      previousFocusRef.current = null;
+    }
+  }, []);
 
   useEffect(() => {
     function handleDesktopToggle() {
@@ -126,7 +223,23 @@ export default function Sidebar() {
     }
 
     function handleMobileToggle() {
-      setMobileOpen((value) => !value);
+      setDrawerOpen((prev) => {
+        const next = !prev;
+        if (next) {
+          previousFocusRef.current =
+            document.activeElement instanceof HTMLElement
+              ? document.activeElement
+              : null;
+          setScrimBlurEnabled(shouldUseDrawerScrimBlur());
+        } else {
+          const target = previousFocusRef.current;
+          previousFocusRef.current = null;
+          if (target && target.isConnected) {
+            queueMicrotask(() => target.focus());
+          }
+        }
+        return next;
+      });
     }
 
     window.addEventListener(
@@ -148,6 +261,13 @@ export default function Sidebar() {
   }, []);
 
   useEffect(() => {
+    if (prevPathnameRef.current !== pathname) {
+      prevPathnameRef.current = pathname;
+      queueMicrotask(() => closeDrawer(false));
+    }
+  }, [pathname, closeDrawer]);
+
+  useEffect(() => {
     window.dispatchEvent(
       new CustomEvent("veyro:desktop-sidebar-state", {
         detail: { collapsed },
@@ -158,128 +278,97 @@ export default function Sidebar() {
   useEffect(() => {
     window.dispatchEvent(
       new CustomEvent("veyro:mobile-drawer-state", {
-        detail: { open: mobileOpen },
+        detail: { open: drawerOpen },
       }),
     );
 
-    if (!mobileOpen) return;
+    if (!drawerOpen) return;
 
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        setMobileOpen(false);
-      }
+    const unlockScroll = lockDocumentScrollWithoutShift();
+    queueMicrotask(() => {
+      const firstFocusable = drawerRef.current?.querySelector<HTMLElement>(
+        'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      );
+      firstFocusable?.focus();
+    });
+
+    function onKeyDown(event: KeyboardEvent) {
+      const focusables = drawerRef.current
+        ? Array.from(
+            drawerRef.current.querySelectorAll<HTMLElement>(
+              'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])',
+            ),
+          )
+        : [];
+
+      handleDrawerKeyDown(event, focusables, document.activeElement, () =>
+        closeDrawer(true),
+      );
     }
 
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [mobileOpen]);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      unlockScroll();
+    };
+  }, [drawerOpen, closeDrawer]);
 
-  function closeMobile() {
-    setMobileOpen(false);
-  }
+  const handleDrawerLinkClick = useCallback(() => {
+    closeDrawer(false);
+  }, [closeDrawer]);
 
-  function renderNavigation(isCollapsed: boolean, onNavigate?: () => void) {
-    return (
-      <>
-        <div className="space-y-1">
-          {mainItems.map((item) => (
-            <NavigationLink
-              key={item.label}
-              item={item}
-              collapsed={isCollapsed}
-              active={item.href ? isSidebarLinkActive(pathname, item.href) : false}
-              onNavigate={onNavigate}
-            />
-          ))}
-        </div>
-
-        <div className="my-4 border-t border-slate-800" />
-
-        <SectionHeading collapsed={isCollapsed}>You</SectionHeading>
-
-        <div className="space-y-1">
-          {accountItems.map((item) => (
-            <NavigationLink
-              key={item.label}
-              item={item}
-              collapsed={isCollapsed}
-              active={item.href ? isSidebarLinkActive(pathname, item.href) : false}
-              onNavigate={onNavigate}
-            />
-          ))}
-        </div>
-
-        <div className="my-4 border-t border-slate-800" />
-
-        <SectionHeading collapsed={isCollapsed}>Creator tools</SectionHeading>
-
-        <div className="space-y-1">
-          {creatorItems.map((item) => (
-            <NavigationLink
-              key={item.label}
-              item={item}
-              collapsed={isCollapsed}
-              active={item.href ? isSidebarLinkActive(pathname, item.href) : false}
-              onNavigate={onNavigate}
-            />
-          ))}
-        </div>
-
-        {!isCollapsed && (
-          <div className="mx-2 mb-4 mt-6 rounded-control border border-slate-800 bg-gradient-to-br from-veyro-surface to-veyro-bg p-3">
-            <p className="text-sm font-semibold text-white">
-              Made for creators
-            </p>
-            <p className="mt-1 text-xs leading-5 text-slate-400">
-              Watch. Create. Belong.
-            </p>
-            <div className="mt-3 h-1 overflow-hidden rounded-pill bg-slate-700">
-              <div className="h-full w-2/3 rounded-pill bg-gradient-to-r from-veyro-coral to-veyro-gold" />
-            </div>
-          </div>
-        )}
-      </>
-    );
-  }
+  const handleScrimOrCloseClick = useCallback(() => {
+    closeDrawer(true);
+  }, [closeDrawer]);
 
   return (
     <>
-      {/* Desktop sidebar */}
-      <aside
-        className={`sticky top-header hidden h-[calc(100vh-4rem)] shrink-0 overflow-y-auto border-r border-slate-800 bg-veyro-bg px-2 pb-5 transition-[width] duration-200 lg:block ${
-          collapsed ? "w-sidebar-collapsed" : "w-sidebar"
-        }`}
-      >
-        <div className="flex items-center justify-end py-2">
-          <IconButton
-            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-            onClick={() => setCollapsed((value) => !value)}
-            size="sm"
-            variant="ghost"
-            className="text-slate-400 hover:bg-veyro-surface"
-          >
-            {collapsed ? (
-              <PanelLeftOpen size={19} />
-            ) : (
-              <PanelLeftClose size={19} />
-            )}
-          </IconButton>
-        </div>
+      {/* Desktop sidebar: omitted completely on overlay-only routes (e.g. /watch/*) */}
+      {!overlayOnly && (
+        <aside
+          className={`sticky top-header hidden h-[calc(100vh-4rem)] shrink-0 overflow-y-auto border-r border-slate-800 bg-veyro-bg px-2 pb-5 transition-[width] duration-200 lg:block ${
+            collapsed ? "w-sidebar-collapsed" : "w-sidebar"
+          }`}
+        >
+          <div className="flex items-center justify-end py-2">
+            <IconButton
+              aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+              onClick={() => setCollapsed((value) => !value)}
+              size="sm"
+              variant="ghost"
+              className="text-slate-400 hover:bg-veyro-surface"
+            >
+              {collapsed ? (
+                <PanelLeftOpen size={19} />
+              ) : (
+                <PanelLeftClose size={19} />
+              )}
+            </IconButton>
+          </div>
 
-        {renderNavigation(collapsed)}
-      </aside>
+          <SidebarNavigation pathname={pathname} collapsed={collapsed} />
+        </aside>
+      )}
 
-      {/* Mobile overlay */}
-      {mobileOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden">
+      {/* Overlay navigation drawer (below lg on normal routes; all widths on /watch/*) */}
+      {drawerOpen && (
+        <div className={overlayOnly ? "fixed inset-0 z-50" : "fixed inset-0 z-50 lg:hidden"}>
           <button
             type="button"
+            tabIndex={-1}
             aria-label="Close navigation"
-            onClick={closeMobile}
-            className="absolute inset-0 bg-black/60"
+            onClick={handleScrimOrCloseClick}
+            className={getDrawerScrimClassName(scrimBlurEnabled)}
           />
 
-          <aside className="absolute bottom-0 left-0 top-0 w-[min(82vw,300px)] overflow-y-auto border-r border-slate-700 bg-veyro-bg px-3 pb-6 pt-3 shadow-2xl">
+          <aside
+            id="veyro-nav-drawer"
+            ref={drawerRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Navigation menu"
+            className="absolute bottom-0 left-0 top-0 w-[min(82vw,240px)] overflow-y-auto border-r border-slate-700 bg-veyro-bg px-3 pb-6 pt-3 shadow-2xl motion-safe:animate-[veyro-drawer-slide-in_180ms_ease-out] motion-reduce:animate-none"
+          >
             <div className="mb-4 flex h-12 items-center justify-between border-b border-slate-800 px-1 pb-3">
               <span className="text-lg font-bold tracking-wide text-white">
                 VEY<span className="text-veyro-coral">R</span>O
@@ -287,7 +376,7 @@ export default function Sidebar() {
 
               <IconButton
                 aria-label="Close navigation"
-                onClick={closeMobile}
+                onClick={handleScrimOrCloseClick}
                 variant="ghost"
                 className="text-slate-300 hover:bg-veyro-surface"
               >
@@ -295,7 +384,11 @@ export default function Sidebar() {
               </IconButton>
             </div>
 
-            {renderNavigation(false, closeMobile)}
+            <SidebarNavigation
+              pathname={pathname}
+              collapsed={false}
+              onNavigate={handleDrawerLinkClick}
+            />
           </aside>
         </div>
       )}

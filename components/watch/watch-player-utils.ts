@@ -159,7 +159,7 @@ export async function shareOrCopyLink(
 }
 
 export interface WatchOverflowMenuItem {
-  id: "report";
+  id: "report" | "shortcuts";
   label: string;
 }
 
@@ -170,11 +170,357 @@ export interface WatchOverflowMenuItem {
 export function getWatchOverflowMenuItems(options: {
   isOwnChannel: boolean;
 }): WatchOverflowMenuItem[] {
-  const items: WatchOverflowMenuItem[] = [];
+  const items: WatchOverflowMenuItem[] = [
+    { id: "shortcuts", label: "Keyboard shortcuts (?)" },
+  ];
 
   if (!options.isOwnChannel) {
-    items.push({ id: "report", label: "Report" });
+    items.unshift({ id: "report", label: "Report" });
   }
 
   return items;
+}
+
+export const ALLOWED_PLAYBACK_RATES = [0.5, 0.75, 1, 1.25, 1.5, 2] as const;
+export type PlaybackRate = (typeof ALLOWED_PLAYBACK_RATES)[number];
+
+export const WATCH_SPEED_STORAGE_KEY = "veyro:watch:playback-rate";
+export const WATCH_THEATER_STORAGE_KEY = "veyro:watch:theater";
+export const RESUME_SAVE_INTERVAL_MS = 5_000;
+export const RESUME_MIN_SECONDS = 5;
+export const RESUME_COMPLETION_RATIO = 0.95;
+
+export function parseSavedPlaybackRate(
+  raw: string | null | undefined,
+): PlaybackRate {
+  if (!raw) return 1;
+  const parsed = Number(raw);
+  return ALLOWED_PLAYBACK_RATES.includes(parsed as PlaybackRate)
+    ? (parsed as PlaybackRate)
+    : 1;
+}
+
+export function readSavedPlaybackRate(
+  storage?: Pick<Storage, "getItem"> | null,
+): PlaybackRate {
+  try {
+    const store =
+      storage !== undefined
+        ? storage
+        : typeof window !== "undefined"
+          ? window.localStorage
+          : null;
+    if (!store) return 1;
+    return parseSavedPlaybackRate(store.getItem(WATCH_SPEED_STORAGE_KEY));
+  } catch {
+    return 1;
+  }
+}
+
+export function writeSavedPlaybackRate(
+  rate: number,
+  storage?: Pick<Storage, "setItem"> | null,
+): boolean {
+  if (!ALLOWED_PLAYBACK_RATES.includes(rate as PlaybackRate)) {
+    return false;
+  }
+  try {
+    const store =
+      storage !== undefined
+        ? storage
+        : typeof window !== "undefined"
+          ? window.localStorage
+          : null;
+    if (!store) return false;
+    store.setItem(WATCH_SPEED_STORAGE_KEY, String(rate));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function readSavedTheaterMode(
+  storage?: Pick<Storage, "getItem"> | null,
+): boolean {
+  try {
+    const store =
+      storage !== undefined
+        ? storage
+        : typeof window !== "undefined"
+          ? window.localStorage
+          : null;
+    if (!store) return false;
+    return store.getItem(WATCH_THEATER_STORAGE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function writeSavedTheaterMode(
+  enabled: boolean,
+  storage?: Pick<Storage, "setItem"> | null,
+): boolean {
+  try {
+    const store =
+      storage !== undefined
+        ? storage
+        : typeof window !== "undefined"
+          ? window.localStorage
+          : null;
+    if (!store) return false;
+    store.setItem(WATCH_THEATER_STORAGE_KEY, enabled ? "1" : "0");
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Ignore watch keyboard shortcuts when focus is inside a form field or editable surface.
+ */
+export function shouldIgnoreWatchShortcut(target: EventTarget | null): boolean {
+  if (!target || typeof target !== "object") return false;
+
+  const element = target as {
+    tagName?: unknown;
+    isContentEditable?: unknown;
+    getAttribute?: (name: string) => string | null;
+    closest?: (selector: string) => unknown;
+  };
+
+  const tagName =
+    typeof element.tagName === "string" ? element.tagName.toUpperCase() : "";
+
+  if (tagName === "INPUT" || tagName === "TEXTAREA" || tagName === "SELECT") {
+    return true;
+  }
+
+  if (element.isContentEditable === true) {
+    return true;
+  }
+
+  if (typeof element.getAttribute === "function") {
+    const contentEditable = element.getAttribute("contenteditable");
+    if (contentEditable !== null && contentEditable.toLowerCase() !== "false") {
+      return true;
+    }
+  }
+
+  if (typeof element.closest === "function") {
+    if (
+      element.closest(
+        'input, textarea, select, [contenteditable]:not([contenteditable="false"])',
+      )
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+/**
+ * Parse ?t= query parameter (integer seconds >= 0); ignore non-integer or invalid values.
+ */
+export function parseTimestampParam(
+  raw: string | string[] | null | undefined,
+): number | null {
+  const value = Array.isArray(raw) ? raw[0] : raw;
+  if (typeof value !== "string") return null;
+
+  const trimmed = value.trim();
+  if (!/^\d+$/.test(trimmed)) return null;
+
+  const parsed = Number.parseInt(trimmed, 10);
+  if (!Number.isSafeInteger(parsed) || parsed < 0) return null;
+
+  return parsed;
+}
+
+/**
+ * Clamp a requested ?t= timestamp against the loaded video duration.
+ */
+export function clampStartTimeSeconds(
+  seconds: number | null | undefined,
+  duration: number | null | undefined,
+): number | null {
+  if (
+    typeof seconds !== "number" ||
+    !Number.isFinite(seconds) ||
+    seconds < 0
+  ) {
+    return null;
+  }
+
+  const normalized = Math.floor(seconds);
+  if (
+    typeof duration === "number" &&
+    Number.isFinite(duration) &&
+    duration > 0
+  ) {
+    const maxSeek = duration >= 1 ? Math.floor(duration) - 1 : 0;
+    return Math.min(normalized, Math.max(0, maxSeek));
+  }
+
+  return normalized;
+}
+
+export function getResumeStorageKey(videoId: string): string {
+  return `veyro:watch:resume:${videoId.trim()}`;
+}
+
+export function shouldClearResumePosition(
+  currentTime: number,
+  duration: number,
+): boolean {
+  if (
+    !Number.isFinite(currentTime) ||
+    !Number.isFinite(duration) ||
+    duration <= 0
+  ) {
+    return false;
+  }
+
+  return currentTime / duration >= RESUME_COMPLETION_RATIO;
+}
+
+export function readSavedResumePosition(
+  videoId: string,
+  storage?: Pick<Storage, "getItem"> | null,
+): number | null {
+  if (!videoId.trim()) return null;
+
+  try {
+    const store =
+      storage !== undefined
+        ? storage
+        : typeof window !== "undefined"
+          ? window.localStorage
+          : null;
+    if (!store) return null;
+
+    const raw = store.getItem(getResumeStorageKey(videoId));
+    if (!raw || !/^\d+$/.test(raw.trim())) return null;
+
+    const parsed = Number.parseInt(raw.trim(), 10);
+    if (!Number.isSafeInteger(parsed) || parsed < RESUME_MIN_SECONDS) {
+      return null;
+    }
+
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export function clearSavedResumePosition(
+  videoId: string,
+  storage?: Pick<Storage, "removeItem"> | null,
+): boolean {
+  if (!videoId.trim()) return false;
+
+  try {
+    const store =
+      storage !== undefined
+        ? storage
+        : typeof window !== "undefined"
+          ? window.localStorage
+          : null;
+    if (!store) return false;
+    store.removeItem(getResumeStorageKey(videoId));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function writeSavedResumePosition(
+  videoId: string,
+  currentTime: number,
+  duration: number,
+  storage?: Pick<Storage, "setItem" | "removeItem"> | null,
+): "saved" | "cleared" | "ignored" | "failed" {
+  if (!videoId.trim() || !Number.isFinite(currentTime) || currentTime < 0) {
+    return "ignored";
+  }
+
+  if (shouldClearResumePosition(currentTime, duration)) {
+    return clearSavedResumePosition(videoId, storage) ? "cleared" : "failed";
+  }
+
+  const seconds = Math.floor(currentTime);
+  if (seconds < RESUME_MIN_SECONDS) {
+    return "ignored";
+  }
+
+  try {
+    const store =
+      storage !== undefined
+        ? storage
+        : typeof window !== "undefined"
+          ? window.localStorage
+          : null;
+    if (!store) return "failed";
+    store.setItem(getResumeStorageKey(videoId), String(seconds));
+    return "saved";
+  } catch {
+    return "failed";
+  }
+}
+
+export function getDefaultAutoplayEnabled(env?: {
+  saveData?: boolean;
+} | null): boolean {
+  if (env && typeof env.saveData === "boolean") {
+    return !env.saveData;
+  }
+
+  if (typeof navigator !== "undefined") {
+    const navWithConnection = navigator as Navigator & {
+      connection?: { saveData?: boolean };
+    };
+    if (navWithConnection.connection?.saveData === true) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+/**
+ * Pick the first Up next video eligible for autoplay:
+ * never target a private/unlisted video and never target a Short.
+ */
+export function pickAutoplayTarget(videos: FeedVideo[]): FeedVideo | null {
+  for (const item of videos) {
+    if (item.is_short) continue;
+    if (item.visibility !== "public") continue;
+    if (item.status && item.status !== "ready") continue;
+    return item;
+  }
+  return null;
+}
+
+export function buildWatchShareUrl(
+  origin: string,
+  videoId: string,
+  options?: { path?: string; startAtSeconds?: number | null },
+): string {
+  const basePath = options?.path ?? `/watch/${videoId}`;
+  const normalizedOrigin = origin.replace(/\/+$/, "");
+  const rawSeconds = options?.startAtSeconds;
+
+  const query =
+    typeof rawSeconds === "number" &&
+    Number.isFinite(rawSeconds) &&
+    rawSeconds >= 0
+      ? `?t=${Math.floor(rawSeconds)}`
+      : "";
+
+  return `${normalizedOrigin}${basePath}${query}`;
+}
+
+export function buildWhatsAppShareUrl(title: string, shareUrl: string): string {
+  const message = title.trim() ? `${title.trim()} ${shareUrl}` : shareUrl;
+  return `https://wa.me/?text=${encodeURIComponent(message)}`;
 }

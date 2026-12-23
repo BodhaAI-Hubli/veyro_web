@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Flag, MoreHorizontal } from "lucide-react";
+import { Flag, Keyboard, MoreHorizontal } from "lucide-react";
 import LikeButton from "./LikeButton";
 import ShareButton from "./ShareButton";
 import { getWatchOverflowMenuItems } from "./watch-player-utils";
@@ -14,8 +14,10 @@ export interface WatchActionRowProps {
   isSignedIn: boolean;
   isOwnChannel: boolean;
   onReportClick: () => void;
+  onOpenShortcuts?: () => void;
+  getCurrentTime?: () => number;
   onLikeStateChange?: (state: { liked: boolean; likeCount: number }) => void;
-  /** Extensible slot reserved for future action pills. */
+  /** Extensible slot reserved for future action pills (e.g. desktop Theater). */
   extraPills?: ReactNode;
 }
 
@@ -27,6 +29,8 @@ export default function WatchActionRow({
   isSignedIn,
   isOwnChannel,
   onReportClick,
+  onOpenShortcuts,
+  getCurrentTime,
   onLikeStateChange,
   extraPills,
 }: WatchActionRowProps) {
@@ -80,7 +84,11 @@ export default function WatchActionRow({
             onLikeStateChange={onLikeStateChange}
           />
 
-          <ShareButton videoId={videoId} title={title} />
+          <ShareButton
+            videoId={videoId}
+            title={title}
+            getCurrentTime={getCurrentTime}
+          />
 
           {extraPills}
 
@@ -114,7 +122,7 @@ export default function WatchActionRow({
         <div
           role="menu"
           aria-label="More video options"
-          className="absolute right-0 top-full z-40 mt-2 min-w-[168px] rounded-card border border-white/10 bg-veyro-popover p-1.5 shadow-2xl"
+          className="absolute right-0 top-full z-40 mt-2 min-w-[200px] rounded-card border border-white/10 bg-veyro-popover p-1.5 shadow-2xl"
         >
           {menuItems.map((item) => (
             <button
@@ -125,11 +133,21 @@ export default function WatchActionRow({
                 setMenuOpen(false);
                 if (item.id === "report") {
                   onReportClick();
+                } else if (item.id === "shortcuts") {
+                  onOpenShortcuts?.();
                 }
               }}
               className="flex min-h-10 w-full items-center gap-2.5 rounded-control px-3 py-2 text-left text-xs font-semibold text-white transition hover:bg-veyro-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral"
             >
-              <Flag size={15} className="text-veyro-muted" aria-hidden="true" />
+              {item.id === "report" ? (
+                <Flag size={15} className="text-veyro-muted" aria-hidden="true" />
+              ) : (
+                <Keyboard
+                  size={15}
+                  className="text-veyro-muted"
+                  aria-hidden="true"
+                />
+              )}
               <span>{item.label}</span>
             </button>
           ))}

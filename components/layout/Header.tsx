@@ -3,8 +3,10 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { Menu, Search, X } from "lucide-react";
 import { IconButton } from "@/components/ui";
+import { isOverlaySidebarRoute } from "./nav-utils";
 
 import HeaderSearch from "./HeaderSearch";
 import MobileSearchBar from "./MobileSearchBar";
@@ -34,6 +36,8 @@ function getServerLanguage() {
 }
 
 export default function Header() {
+  const pathname = usePathname();
+  const overlaySidebarOnly = isOverlaySidebarRoute(pathname);
   const [desktopSidebarCollapsed, setDesktopSidebarCollapsed] = useState(false);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
@@ -89,13 +93,14 @@ export default function Header() {
       <div className="grid h-header grid-cols-[minmax(0,1fr)_auto] items-center gap-2 px-3 sm:px-5 lg:grid-cols-[200px_minmax(0,1fr)_auto] lg:gap-4">
         {/* Logo and navigation drawer / collapse toggles */}
         <div className="flex min-w-0 items-center gap-2 sm:gap-3">
-          <div className="shrink-0 lg:hidden">
+          <div className={overlaySidebarOnly ? "shrink-0" : "shrink-0 lg:hidden"}>
             <IconButton
               onClick={toggleMobileDrawer}
               aria-label={
                 mobileDrawerOpen ? "Close navigation menu" : "Open navigation menu"
               }
               aria-expanded={mobileDrawerOpen}
+              aria-controls="veyro-nav-drawer"
               variant="ghost"
               className="text-white"
             >
@@ -103,19 +108,21 @@ export default function Header() {
             </IconButton>
           </div>
 
-          <div className="hidden shrink-0 lg:flex">
-            <IconButton
-              onClick={toggleDesktopSidebar}
-              aria-label={
-                desktopSidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"
-              }
-              aria-expanded={!desktopSidebarCollapsed}
-              variant="ghost"
-              className="text-white"
-            >
-              <Menu size={23} />
-            </IconButton>
-          </div>
+          {!overlaySidebarOnly && (
+            <div className="hidden shrink-0 lg:flex">
+              <IconButton
+                onClick={toggleDesktopSidebar}
+                aria-label={
+                  desktopSidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"
+                }
+                aria-expanded={!desktopSidebarCollapsed}
+                variant="ghost"
+                className="text-white"
+              >
+                <Menu size={23} />
+              </IconButton>
+            </div>
+          )}
 
           <Link
             href="/"
