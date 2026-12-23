@@ -50,6 +50,16 @@ export function toFeedVideo(row: PublicVideoRow): FeedVideo {
         ? Math.floor(row.duration_seconds)
         : null,
     is_short: Boolean(row.is_short),
+    width:
+      typeof row.width === "number" && Number.isFinite(row.width) && row.width > 0
+        ? Math.floor(row.width)
+        : null,
+    height:
+      typeof row.height === "number" &&
+      Number.isFinite(row.height) &&
+      row.height > 0
+        ? Math.floor(row.height)
+        : null,
     created_at: row.created_at ?? "",
     view_count: row.view_count ?? null,
     like_count: row.like_count ?? null,

@@ -119,7 +119,7 @@ export default function SubscribeButton({
           onClick={handleClick}
           disabled={pending}
           aria-pressed={isSignedIn ? subscribed : undefined}
-          className={`inline-flex h-9 items-center gap-2 rounded-pill px-4 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral ${
+          className={`inline-flex h-10 min-h-10 shrink-0 items-center gap-2 rounded-pill px-4 text-xs font-semibold transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral ${
             subscribed
               ? "border border-white/15 bg-veyro-surface text-white hover:border-white/30 hover:bg-veyro-surface-alt"
               : "bg-veyro-coral text-white hover:brightness-110"

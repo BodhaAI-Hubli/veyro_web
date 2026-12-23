@@ -38,5 +38,7 @@ describe("components/watch/LikeButton", () => {
     expect(html).toContain("1.2K");
     expect(html).toContain('aria-pressed="true"');
     expect(html).toContain('aria-label="Unlike video"');
+    expect(html).toContain("border-veyro-coral");
+    expect(html).toContain("fill-veyro-coral");
   });
 });

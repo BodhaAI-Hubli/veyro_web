@@ -71,6 +71,8 @@ export interface FeedVideo {
   thumbnail_url: string | null;
   duration_seconds?: number | null;
   is_short?: boolean;
+  width?: number | null;
+  height?: number | null;
   created_at: string;
   view_count: number | null;
   like_count: number | null;

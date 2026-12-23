@@ -25,7 +25,7 @@ export function classifyVideoAspectRatio(
   if (ratio < 0.85) {
     return "vertical";
   }
-  if (ratio <= 1.2) {
+  if (height >= width || ratio <= 1.0) {
     return "square";
   }
   return "landscape";
@@ -156,4 +156,25 @@ export async function shareOrCopyLink(
   }
 
   return { status: "failed" };
+}
+
+export interface WatchOverflowMenuItem {
+  id: "report";
+  label: string;
+}
+
+/**
+ * Resolve overflow ("...") menu actions on the watch page.
+ * Owners cannot report their own video, so Report is omitted for isOwnChannel.
+ */
+export function getWatchOverflowMenuItems(options: {
+  isOwnChannel: boolean;
+}): WatchOverflowMenuItem[] {
+  const items: WatchOverflowMenuItem[] = [];
+
+  if (!options.isOwnChannel) {
+    items.push({ id: "report", label: "Report" });
+  }
+
+  return items;
 }

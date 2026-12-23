@@ -10,11 +10,14 @@ vi.mock("next/navigation", () => ({
 
 import type { ListVideoCommentsResult } from "@/features/comments";
 import type { WatchVideoData } from "@/features/videos";
+import ExpandableDescription from "./ExpandableDescription";
 import VideoPlayer from "./VideoPlayer";
+import WatchActionRow from "./WatchActionRow";
 import WatchPlaybackShell from "./WatchPlaybackShell";
 import {
   classifyVideoAspectRatio,
   filterRelatedVideos,
+  getWatchOverflowMenuItems,
   shareOrCopyLink,
 } from "./watch-player-utils";
 
@@ -139,9 +142,27 @@ describe("Watch player & action bar SSR markup", () => {
     expect(noPosterHtml).toContain("from-veyro-surface");
     expect(noPosterHtml).toContain("Music");
     expect(noPosterHtml).toContain('aria-label="Play Fallback Video"');
+
+    // Stored vertical dimensions reserve the taller ambient stage with one CSS blurred backdrop
+    const verticalHtml = renderToStaticMarkup(
+      <VideoPlayer
+        src="https://cdn.example/short.mp4"
+        poster="https://cdn.example/short-poster.jpg"
+        title="Vertical Short"
+        width={720}
+        height={1280}
+      />,
+    );
+    expect(verticalHtml).toContain("max-h-[70dvh]");
+    expect(verticalHtml).toContain("aspect-square");
+    expect(verticalHtml).toContain("blur-2xl");
+    expect(verticalHtml).toContain("motion-reduce:blur-none");
+    expect(verticalHtml).toContain("https://cdn.example/short-poster.jpg");
+    // Only one blurred element on the stage
+    expect(verticalHtml.match(/blur-/g)?.length).toBe(2); // blur-2xl + motion-reduce:blur-none on the single element
   });
 
-  it("renders Like, Share, and Report in one horizontally scrollable toolbar without Tip or Audio Mode", () => {
+  it("renders Title card, channel row, and action row with only Like, Share, and the more menu", () => {
     const video: WatchVideoData = {
       id: "11111111-1111-4111-8111-111111111111",
       profile_id: "owner-1",
@@ -198,15 +219,98 @@ describe("Watch player & action bar SSR markup", () => {
     );
 
     expect(html).toContain('lg:grid-cols-[minmax(0,1fr)_336px]');
+    expect(html).toContain("@container");
+    expect(html).toContain("@[640px]:flex-row");
+    expect(html).toContain("line-clamp-2");
+    // Title card line with @handle, likes, views, TimeAgo, and ...more
+    expect(html).toContain("@testchannel");
+    expect(html).toContain("120 likes");
+    expect(html).toContain("1.5K views");
+    expect(html).toContain('dateTime="2026-12-10T10:00:00.000Z"');
+    expect(html).toContain("...more");
+    // Channel row
+    expect(html).toContain("10 subscribers");
+    expect(html).toContain("Subscribe");
+    // Action row renders only Like, Share, and the more menu inside snap-scrolling toolbar
     expect(html).toContain('role="toolbar"');
     expect(html).toContain("overflow-x-auto");
+    expect(html).toContain("snap-x");
+    expect(html).toContain("[scrollbar-width:none]");
     expect(html).toContain('aria-label="Like video"');
     expect(html).toContain('aria-label="Share video"');
-    expect(html).toContain('aria-label="Report video"');
-    expect(html).toContain('aria-label="Theater mode"');
-    expect(html).toContain("10 subscribers");
+    expect(html).toContain('aria-label="More video actions"');
+    expect(html).not.toContain('aria-label="Theater mode"');
+    expect(html).not.toContain("Dislike");
+    expect(html).not.toContain("Save");
+    expect(html).not.toContain("Playlist");
+    expect(html).not.toContain("Download");
     expect(html).not.toContain("Tip");
     expect(html).not.toContain("Audio Mode");
+
+    // Non-owner overflow menu contains only Report
+    expect(getWatchOverflowMenuItems({ isOwnChannel: false })).toEqual([
+      { id: "report", label: "Report" },
+    ]);
+
+    // Owner hides Subscribe and Report (plus overflow menu)
+    const ownerHtml = renderToStaticMarkup(
+      <WatchPlaybackShell
+        video={{ ...video, isOwnChannel: true }}
+        isPlaybackReady
+        isSignedIn
+        channelName="Test Channel"
+        channelAvatarUrl={null}
+        channelHandle="testchannel"
+        channelHref="/channel/testchannel"
+        uploadDate="10 Dec 2026"
+        initialComments={initialComments}
+      />,
+    );
+
+    expect(ownerHtml).not.toContain("Subscribe");
+    expect(ownerHtml).not.toContain('aria-label="More video actions"');
+    expect(ownerHtml).not.toContain("Report");
+    expect(getWatchOverflowMenuItems({ isOwnChannel: true })).toEqual([]);
+
+    // WatchActionRow renders strictly Like, Share, and More for non-owners
+    const actionRowHtml = renderToStaticMarkup(
+      <WatchActionRow
+        videoId={video.id}
+        title={video.title}
+        initialLiked
+        initialLikeCount={120}
+        isSignedIn
+        isOwnChannel={false}
+        onReportClick={vi.fn()}
+      />,
+    );
+    expect(actionRowHtml).toContain('aria-pressed="true"');
+    expect(actionRowHtml).toContain("border-veyro-coral");
+    expect(actionRowHtml).toContain('aria-label="Share video"');
+    expect(actionRowHtml).toContain('aria-label="More video actions"');
+
+    // ExpandableDescription omits district pill when region is unset/invalid and shows real Karnataka district when set
+    const withoutRegionHtml = renderToStaticMarkup(
+      <ExpandableDescription
+        title="No Region"
+        channelHandle="testchannel"
+        channelHref="/channel/testchannel"
+        description="Plain description"
+        likeCount={5}
+        viewCount={10}
+        uploadDate="10 Dec 2026"
+        createdAt="2026-12-10T10:00:00.000Z"
+        category="Music"
+        language="Kannada"
+        region={null}
+        tags={[]}
+      />,
+    );
+    expect(withoutRegionHtml).not.toContain("/local?region=");
+
+    expect(
+      getWatchOverflowMenuItems({ isOwnChannel: false }),
+    ).toHaveLength(1);
   });
 
   it("filters Up Next videos by all, channel handle, and language cleanly", () => {

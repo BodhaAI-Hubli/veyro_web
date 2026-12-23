@@ -85,6 +85,17 @@ body {
   object-fit: cover;
 }
 
+.vjs-veyro.vjs-veyro-ambient.video-js,
+.vjs-veyro.vjs-veyro-ambient .vjs-poster {
+  background-color: transparent;
+}
+
+.vjs-veyro.vjs-veyro-ambient .vjs-tech,
+.vjs-veyro.vjs-veyro-ambient .vjs-poster img {
+  object-fit: contain;
+  background-color: transparent;
+}
+
 .vjs-veyro .vjs-big-play-button {
   display: none;
 }

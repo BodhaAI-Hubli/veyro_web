@@ -37,7 +37,7 @@ export const PUBLIC_VIDEO_FEED_SELECT =
   "id, title, status, visibility, description, category, language, region, tags, thumbnail_url, thumbnail_storage_key, duration_seconds, is_short, created_at, view_count, like_count, channels(channel_name, handle, avatar_url)";
 
 export const WATCH_VIDEO_SELECT =
-  "id, title, status, visibility, description, category, language, region, tags, thumbnail_url, thumbnail_storage_key, duration_seconds, is_short, created_at, view_count, like_count, comment_count, comments_enabled, profile_id, channel_id, storage_key, channels(channel_name, handle, avatar_url, subscriber_count)";
+  "id, title, status, visibility, description, category, language, region, tags, thumbnail_url, thumbnail_storage_key, duration_seconds, is_short, width, height, created_at, view_count, like_count, comment_count, comments_enabled, profile_id, channel_id, storage_key, channels(channel_name, handle, avatar_url, subscriber_count)";
 
 function escapeIlikeTerm(term: string): string {
   return term.replace(/[\\%_]/g, (char) => `\\${char}`);

@@ -11,6 +11,7 @@ export interface LikeButtonProps {
   initialLiked: boolean;
   initialLikeCount: number;
   isSignedIn: boolean;
+  onLikeStateChange?: (state: { liked: boolean; likeCount: number }) => void;
 }
 
 export default function LikeButton({
@@ -18,6 +19,7 @@ export default function LikeButton({
   initialLiked,
   initialLikeCount,
   isSignedIn,
+  onLikeStateChange,
 }: LikeButtonProps) {
   const router = useRouter();
   const [liked, setLiked] = useState(initialLiked);
@@ -52,6 +54,7 @@ export default function LikeButton({
 
     setLiked(nextLiked);
     setLikeCount(optimisticCount);
+    onLikeStateChange?.({ liked: nextLiked, likeCount: optimisticCount });
     setPending(true);
     setErrorState(null);
 
@@ -70,6 +73,7 @@ export default function LikeButton({
       if (!response.ok || typeof payload.liked !== "boolean") {
         setLiked(prevLiked);
         setLikeCount(prevCount);
+        onLikeStateChange?.({ liked: prevLiked, likeCount: prevCount });
         setErrorState({
           message: payload.error ?? "Could not update like. Try again.",
           onboardingUrl: payload.onboardingUrl,
@@ -78,14 +82,20 @@ export default function LikeButton({
         return;
       }
 
+      const syncedCount =
+        typeof payload.likeCount === "number"
+          ? Math.max(0, Math.floor(payload.likeCount))
+          : optimisticCount;
       setLiked(payload.liked);
       if (typeof payload.likeCount === "number") {
-        setLikeCount(Math.max(0, Math.floor(payload.likeCount)));
+        setLikeCount(syncedCount);
       }
+      onLikeStateChange?.({ liked: payload.liked, likeCount: syncedCount });
       setPending(false);
     } catch {
       setLiked(prevLiked);
       setLikeCount(prevCount);
+      onLikeStateChange?.({ liked: prevLiked, likeCount: prevCount });
       setErrorState({ message: "Network error while updating like." });
       setPending(false);
     }
@@ -99,9 +109,9 @@ export default function LikeButton({
         disabled={pending}
         aria-pressed={isSignedIn ? liked : undefined}
         aria-label={liked ? "Unlike video" : "Like video"}
-        className={`inline-flex h-9 shrink-0 items-center gap-2 rounded-pill border px-4 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral ${
+        className={`inline-flex h-10 min-h-10 shrink-0 snap-start items-center gap-2 rounded-pill border px-4 text-xs font-semibold transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral ${
           liked
-            ? "border-veyro-coral/60 bg-veyro-coral/15 text-veyro-coral"
+            ? "border-veyro-coral/60 bg-veyro-coral/15 text-veyro-coral hover:bg-veyro-coral/20"
             : "border-white/10 bg-veyro-surface text-white hover:border-white/20 hover:bg-veyro-surface-alt"
         }`}
       >
