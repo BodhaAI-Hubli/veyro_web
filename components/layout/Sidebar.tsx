@@ -59,7 +59,7 @@ function SectionHeading({
   if (collapsed) return null;
 
   return (
-    <h2 className="px-3 pb-2 pt-5 text-xs font-semibold uppercase tracking-[0.15em] text-slate-500">
+    <h2 className="px-3 pb-2 pt-5 text-xs font-semibold uppercase tracking-[0.15em] text-[#94A3B8]">
       {children}
     </h2>
   );
@@ -104,20 +104,30 @@ function NavigationLink({
       onClick={onNavigate}
       aria-current={active ? "page" : undefined}
       title={collapsed ? item.label : undefined}
-      className={`group flex min-h-11 items-center gap-3 rounded-control px-3 py-2 text-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral ${
+      className={`group flex min-h-11 items-center gap-3 rounded-control px-3 py-2 text-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4757] ${
         active
-          ? "border border-white/10 bg-veyro-surface font-semibold text-white"
-          : "text-slate-300 hover:bg-veyro-surface hover:text-white"
+          ? "border border-[#FF4757]/25 bg-gradient-to-r from-[#FF4757]/20 to-[#1E293B]/80 font-semibold text-white"
+          : "text-[#CBD5E1] hover:bg-[#1E293B]/60 hover:text-white"
       }`}
     >
       <Icon
         size={20}
         strokeWidth={active ? 2.2 : 1.8}
         className={`shrink-0 transition ${
-          active ? "text-veyro-coral" : "group-hover:text-veyro-gold"
+          active ? "text-[#FF4757]" : "text-[#94A3B8] group-hover:text-[#FFA502]"
         }`}
       />
-      {!collapsed && <span className="truncate">{item.label}</span>}
+      {!collapsed && (
+        <>
+          <span className="flex-1 truncate">{item.label}</span>
+          {item.href === "/local" && (
+            <span
+              aria-hidden="true"
+              className="h-2 w-2 shrink-0 rounded-full bg-[#FFA502]"
+            />
+          )}
+        </>
+      )}
     </Link>
   );
 }
@@ -178,13 +188,13 @@ function SidebarNavigation({
       </div>
 
       {!collapsed && (
-        <div className="mx-2 mb-4 mt-6 rounded-control border border-slate-800 bg-gradient-to-br from-veyro-surface to-veyro-bg p-3">
+        <div className="mx-2 mb-4 mt-6 rounded-control border border-white/[0.08] bg-gradient-to-br from-[#1E293B] to-[#0B0F19] p-3">
           <p className="text-sm font-semibold text-white">Made for creators</p>
-          <p className="mt-1 text-xs leading-5 text-slate-400">
+          <p className="mt-1 text-xs leading-5 text-[#94A3B8]">
             Watch. Create. Belong.
           </p>
-          <div className="mt-3 h-1 overflow-hidden rounded-pill bg-slate-700">
-            <div className="h-full w-2/3 rounded-pill bg-gradient-to-r from-veyro-coral to-veyro-gold" />
+          <div className="mt-3 h-1 overflow-hidden rounded-pill bg-white/10">
+            <div className="h-full w-2/3 rounded-pill bg-gradient-to-r from-[#FF4757] to-[#FFA502]" />
           </div>
         </div>
       )}
@@ -326,7 +336,7 @@ export default function Sidebar() {
       {/* Desktop sidebar: omitted completely on overlay-only routes (e.g. /watch/*) */}
       {!overlayOnly && (
         <aside
-          className={`sticky top-header hidden h-[calc(100vh-4rem)] shrink-0 overflow-y-auto border-r border-slate-800 bg-veyro-bg px-2 pb-5 transition-[width] duration-200 lg:block ${
+          className={`sticky top-header hidden h-[calc(100vh-4rem)] shrink-0 overflow-y-auto border-r border-white/[0.08] bg-[#0B0F19] px-2 pb-5 transition-[width] duration-200 lg:block ${
             collapsed ? "w-sidebar-collapsed" : "w-sidebar"
           }`}
         >
@@ -367,7 +377,7 @@ export default function Sidebar() {
             role="dialog"
             aria-modal="true"
             aria-label="Navigation menu"
-            className="absolute bottom-0 left-0 top-0 w-[min(82vw,240px)] overflow-y-auto border-r border-slate-700 bg-veyro-bg px-3 pb-6 pt-3 shadow-2xl motion-safe:animate-[veyro-drawer-slide-in_180ms_ease-out] motion-reduce:animate-none"
+            className="absolute bottom-0 left-0 top-0 w-[min(82vw,240px)] overflow-y-auto border-r border-white/10 bg-[#0B0F19] px-3 pb-6 pt-3 shadow-2xl motion-safe:animate-[veyro-drawer-slide-in_180ms_ease-out] motion-reduce:animate-none"
           >
             <div className="mb-4 flex h-12 items-center justify-between border-b border-slate-800 px-1 pb-3">
               <span className="text-lg font-bold tracking-wide text-white">

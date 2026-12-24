@@ -26,15 +26,15 @@ export default function HeaderSearch() {
       <form
         onSubmit={submitSearch}
         role="search"
-        className="flex min-w-0 flex-1 overflow-hidden rounded-pill border border-slate-700 bg-veyro-surface transition focus-within:border-veyro-coral"
+        className="flex min-w-0 flex-1 overflow-hidden rounded-pill border border-white/10 bg-[#1E293B]/75 transition focus-within:border-[#FF4757]"
       >
         <input
           type="search"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          placeholder="Search videos, creators and channels..."
+          placeholder="Search videos, creators..."
           aria-label="Search VEYRO"
-          className="min-w-0 flex-1 bg-transparent px-5 py-2.5 text-sm text-white outline-none placeholder:text-veyro-muted"
+          className="min-w-0 flex-1 bg-transparent px-5 py-2.5 text-sm text-white outline-none placeholder:text-[#94A3B8]"
         />
 
         {query && (
@@ -42,7 +42,7 @@ export default function HeaderSearch() {
             type="button"
             aria-label="Clear search"
             onClick={() => setQuery("")}
-            className="px-2 text-slate-400 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral"
+            className="px-2 text-[#94A3B8] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4757]"
           >
             <X size={17} />
           </button>
@@ -51,9 +51,9 @@ export default function HeaderSearch() {
         <button
           type="submit"
           aria-label="Search"
-          className="flex w-14 shrink-0 items-center justify-center border-l border-slate-700 text-slate-300 transition hover:bg-slate-700 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral"
+          className="flex w-14 shrink-0 items-center justify-center border-l border-white/10 bg-[#1E293B] text-[#CBD5E1] transition hover:bg-[#1E293B]/90 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4757]"
         >
-          <Search size={20} />
+          <Search size={19} />
         </button>
       </form>
 

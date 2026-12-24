@@ -54,20 +54,30 @@ describe("Local discovery SSR components", () => {
     expect(html).toContain("Use my location");
   });
 
-  it("renders Near you shelf when viewer region is set", () => {
+  it("renders Near you shelf with regular videos and excludes Shorts from the 16:9 regional row", () => {
     const result: GetLocalFeedResult = {
       region: "chikkamagaluru",
-      videos: [{ ...sampleVideo, localTier: "district" }],
+      videos: [
+        { ...sampleVideo, localTier: "district" },
+        {
+          ...sampleVideo,
+          id: "22222222-2222-4222-8222-222222222222",
+          title: "Vertical District Short",
+          is_short: true,
+          localTier: "district",
+        },
+      ],
       hasMore: false,
       loadError: false,
-      tierCounts: { district: 1, neighbor: 0, karnataka: 0 },
+      tierCounts: { district: 2, neighbor: 0, karnataka: 0 },
     };
 
     const html = renderToStaticMarkup(
       <NearYouShelf region="chikkamagaluru" result={result} />,
     );
-    expect(html).toContain("Near you · Chikkamagaluru");
-    expect(html).toContain("Your district");
+    expect(html).toContain("Happening in Chikkamagaluru");
+    expect(html).toContain("LOCAL");
     expect(html).toContain("Morning coffee in Chikkamagaluru");
+    expect(html).not.toContain("Vertical District Short");
   });
 });

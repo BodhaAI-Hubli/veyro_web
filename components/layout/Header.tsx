@@ -89,7 +89,7 @@ export default function Header() {
   }
 
   return (
-    <header className="sticky top-0 z-40 w-full border-b border-slate-800 bg-veyro-bg/95 text-white backdrop-blur-xl">
+    <header className="sticky top-0 z-40 w-full border-b border-white/[0.08] bg-[#0B0F19]/95 text-white backdrop-blur-xl">
       <div className="grid h-header grid-cols-[minmax(0,1fr)_auto] items-center gap-2 px-3 sm:px-5 lg:grid-cols-[200px_minmax(0,1fr)_auto] lg:gap-4">
         {/* Logo and navigation drawer / collapse toggles */}
         <div className="flex min-w-0 items-center gap-2 sm:gap-3">
@@ -163,24 +163,23 @@ export default function Header() {
           {/* Local Karnataka quick chip */}
           <HeaderRegionChip />
 
-          {/* Desktop language selector */}
-          <div className="hidden h-10 shrink-0 items-center gap-1 rounded-pill border border-slate-700 bg-veyro-surface px-2 lg:flex">
-            <span className="text-sm text-veyro-gold" aria-hidden="true">
-              文
-            </span>
+          {/* Borderless desktop language switcher (ಕನ್ನಡ / EN) */}
+          <div className="hidden h-10 shrink-0 items-center gap-1 rounded-pill px-2.5 transition hover:bg-[#1E293B]/70 lg:flex">
             <select
               aria-label="Select language"
               value={selectedLanguage}
               onChange={(event) => handleLanguageChange(event.target.value)}
-              className="w-[82px] cursor-pointer bg-transparent py-2 text-sm text-white outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral"
+              className="cursor-pointer bg-transparent py-1.5 text-xs font-medium text-[#CBD5E1] outline-none transition hover:text-white focus-visible:ring-2 focus-visible:ring-[#FF4757]"
             >
               {SUPPORTED_LANGUAGES.map((language) => (
                 <option
                   key={language.code}
                   value={language.code}
-                  className="bg-veyro-surface text-white"
+                  className="bg-[#1E293B] text-white"
                 >
-                  {language.nativeLabel}
+                  {language.code === "kn"
+                    ? "ಕನ್ನಡ / EN"
+                    : `${language.nativeLabel} / EN`}
                 </option>
               ))}
             </select>

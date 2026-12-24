@@ -4,7 +4,6 @@ import Sidebar from "@/components/layout/Sidebar";
 import MobileBottomNav from "@/components/layout/MobileBottomNav";
 import Footer from "@/components/layout/Footer";
 import NearYouHomeSection from "@/components/home/NearYouHomeSection";
-import ShortsShelf from "@/components/home/ShortsShelf";
 import VideoGrid from "@/components/home/VideoGrid";
 import { Skeleton, VideoGridSkeleton } from "@/components/ui";
 import { normalizeSearchQuery } from "@/features/videos";
@@ -29,7 +28,7 @@ export default function HomePage({
   searchParams?: HomeSearchParams;
 }) {
   return (
-    <main className="flex min-h-screen flex-col bg-veyro-bg pb-16 text-white lg:pb-0">
+    <main className="flex min-h-screen flex-col bg-[#0B0F19] pb-16 text-white lg:pb-0">
       <Header />
 
       <div className="flex flex-1">
@@ -37,10 +36,6 @@ export default function HomePage({
 
         <section className="flex min-w-0 flex-1 flex-col">
           <div className="mx-auto w-full max-w-container flex-1 px-4 py-5 sm:px-6 lg:px-8">
-            <Suspense fallback={<Skeleton className="mb-6 h-20 w-full rounded-card" />}>
-              <NearYouHomeSection searchParams={searchParams} />
-            </Suspense>
-
             <Suspense fallback={<VideoGridSkeleton />}>
               <HomeFeed searchParams={searchParams} />
             </Suspense>
@@ -83,13 +78,16 @@ async function HomeFeed({
   ]);
 
   return (
-    <>
-      <ShortsShelf shorts={shortsResult.videos} />
-      <VideoGrid
-        videos={videos}
-        loadError={loadError}
-        searchQuery=""
-      />
-    </>
+    <VideoGrid
+      videos={videos}
+      shorts={shortsResult.videos}
+      nearYouSlot={
+        <Suspense fallback={<Skeleton className="mb-6 h-20 w-full rounded-card" />}>
+          <NearYouHomeSection searchParams={searchParams} />
+        </Suspense>
+      }
+      loadError={loadError}
+      searchQuery=""
+    />
   );
 }
