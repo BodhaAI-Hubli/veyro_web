@@ -26,6 +26,7 @@ import {
   getPublicShortsShelf,
   getRegionAndLanguageCandidateVideos,
   getSubscribedChannelRecentVideos,
+  getThirtyDaysCutoffIso,
   getTrendingInRegionVideos,
   searchVideos,
 } from "@/features/videos/service";
@@ -50,6 +51,7 @@ export default function HomePage({
 
       <div className="flex flex-1">
         <Sidebar
+          defaultCollapsed
           subscriptionsSlot={
             <Suspense fallback={null}>
               <SidebarSubscriptions />
@@ -63,7 +65,7 @@ export default function HomePage({
         />
 
         <section className="flex min-w-0 flex-1 flex-col">
-          <div className="mx-auto w-full max-w-container flex-1 px-4 py-5 sm:px-6 lg:px-8">
+          <div className="w-full flex-1 px-4 py-4 sm:px-6">
             <Suspense fallback={<VideoGridSkeleton count={9} />}>
               <HomeFeed searchParams={searchParams} />
             </Suspense>
@@ -120,6 +122,9 @@ async function HomeFeed({
       null)
     : null;
 
+  // Compute day-aligned 30-day cutoff inside a cached helper when needed so
+  // Cache Components and Partial Prefetching never read uncached Date.now().
+  const thirtyDaysAgoIso = district ? await getThirtyDaysCutoffIso() : null;
   const [
     latestPage,
     shortsResult,
@@ -130,8 +135,8 @@ async function HomeFeed({
     getLatestPublicVideos({ page: 1, pageSize: 20 }),
     getPublicShortsShelf(8),
     getViewerSubscriptionSummary(5),
-    district
-      ? getTrendingInRegionVideos(district.slug, undefined, 12)
+    district && thirtyDaysAgoIso
+      ? getTrendingInRegionVideos(district.slug, thirtyDaysAgoIso, 12)
       : Promise.resolve(null),
     district || languageLabel
       ? getRegionAndLanguageCandidateVideos(

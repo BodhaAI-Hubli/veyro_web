@@ -42,6 +42,19 @@ const mainItems: NavItem[] = [
   { label: "Subscriptions", href: "/subscriptions", icon: ListVideo },
 ];
 
+const collapsedRailItems: (NavItem & { shortLabel: string })[] = [
+  { label: "Home", shortLabel: "Home", href: "/", icon: Home },
+  { label: "Shorts", shortLabel: "Shorts", href: "/shorts", icon: Clapperboard },
+  { label: "Local", shortLabel: "Local", href: "/local", icon: MapPin },
+  {
+    label: "Subscriptions",
+    shortLabel: "Subscriptions",
+    href: "/subscriptions",
+    icon: ListVideo,
+  },
+  { label: "You", shortLabel: "You", href: "/profile", icon: CircleUserRound },
+];
+
 const accountItems: NavItem[] = [
   { label: "History", href: "/history", icon: History },
   { label: "Watch later", href: "/library", icon: Clock },
@@ -148,6 +161,45 @@ function SidebarNavigation({
   watchLaterBadgeSlot?: ReactNode;
   onNavigate?: () => void;
 }) {
+  if (collapsed) {
+    return (
+      <div className="space-y-1.5">
+        {collapsedRailItems.map((item) => {
+          const Icon = item.icon;
+          const active = item.href ? isSidebarLinkActive(pathname, item.href) : false;
+
+          return (
+            <Link
+              key={item.label}
+              href={item.href ?? "/"}
+              onClick={onNavigate}
+              aria-current={active ? "page" : undefined}
+              title={item.label}
+              className={`group flex flex-col items-center justify-center gap-1 rounded-control px-1 py-2.5 text-center transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral ${
+                active
+                  ? "bg-veyro-coral/15 font-semibold text-white"
+                  : "text-veyro-secondary hover:bg-veyro-surface/60 hover:text-white"
+              }`}
+            >
+              <Icon
+                size={20}
+                strokeWidth={active ? 2.2 : 1.8}
+                className={`shrink-0 transition ${
+                  active
+                    ? "text-veyro-coral"
+                    : "text-veyro-muted group-hover:text-veyro-gold"
+                }`}
+              />
+              <span className="max-w-full truncate text-[10px] leading-tight">
+                {item.shortLabel}
+              </span>
+            </Link>
+          );
+        })}
+      </div>
+    );
+  }
+
   return (
     <>
       <div className="space-y-1">
@@ -215,14 +267,16 @@ function SidebarNavigation({
 export default function Sidebar({
   subscriptionsSlot,
   watchLaterBadgeSlot,
+  defaultCollapsed = false,
 }: {
   subscriptionsSlot?: ReactNode;
   watchLaterBadgeSlot?: ReactNode;
+  defaultCollapsed?: boolean;
 } = {}) {
   const pathname = usePathname();
   const overlayOnly = isOverlaySidebarRoute(pathname);
 
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(defaultCollapsed);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [scrimBlurEnabled, setScrimBlurEnabled] = useState(false);
 
@@ -353,11 +407,15 @@ export default function Sidebar({
       {!overlayOnly && (
         <aside
           aria-label="Primary sidebar"
-          className={`sticky top-header hidden h-[calc(100vh-4rem)] shrink-0 overflow-y-auto border-r border-white/[0.08] bg-veyro-bg px-2 pb-5 transition-[width] duration-200 lg:block ${
-            collapsed ? "w-sidebar-collapsed" : "w-sidebar"
+          className={`sticky top-header hidden h-[calc(100vh-4rem)] shrink-0 overflow-y-auto border-r border-white/[0.08] bg-veyro-bg pb-5 transition-[width] duration-200 lg:block ${
+            collapsed ? "w-[72px] px-1.5" : "w-sidebar px-2"
           }`}
         >
-          <div className="flex items-center justify-end py-2">
+          <div
+            className={`flex items-center py-2 ${
+              collapsed ? "justify-center" : "justify-end"
+            }`}
+          >
             <IconButton
               aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
               onClick={() => setCollapsed((value) => !value)}

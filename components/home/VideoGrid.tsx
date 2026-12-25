@@ -291,7 +291,7 @@ export default function VideoGrid({
       )}
 
       {/* Sticky chip bar + For You / Latest switch (solid bg, no backdrop-filter) */}
-      <div className="sticky top-16 z-20 -mx-4 mb-6 border-b border-white/[0.06] bg-veyro-bg px-4 py-3 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
+      <div className="sticky top-16 z-20 -mx-4 mb-5 border-b border-white/[0.06] bg-veyro-bg px-4 py-2.5 sm:-mx-6 sm:px-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <CategoryFilter
             activeCategory={category}
@@ -362,7 +362,7 @@ export default function VideoGrid({
               message="Try a different search term or clear your filters."
             />
           ) : (
-            <div className="grid grid-cols-1 gap-x-5 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="grid grid-cols-1 gap-x-4 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
               {searchResults.map((video, index) => (
                 <VideoCard key={video.id} video={video} priority={index < 3} />
               ))}
@@ -412,7 +412,7 @@ export default function VideoGrid({
               }
             />
           ) : (
-            <div className="grid grid-cols-1 gap-x-5 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="grid grid-cols-1 gap-x-4 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
               {filteredCategoryVideos.map((video, index) => (
                 <VideoCard key={video.id} video={video} priority={index < 3} />
               ))}
@@ -456,7 +456,7 @@ export default function VideoGrid({
                     message="New videos will appear here when creators publish them."
                   />
                 ) : (
-                  <div className="grid grid-cols-1 gap-x-5 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
+                  <div className="grid grid-cols-1 gap-x-4 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
                     {recommendedList.map((video, index) => (
                       <VideoCard
                         key={video.id}
@@ -554,7 +554,7 @@ function LatestSection({
         />
       ) : (
         <>
-          <div className="grid grid-cols-1 gap-x-5 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-x-4 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
             {videos.map((video, index) => (
               <VideoCard
                 key={video.id}

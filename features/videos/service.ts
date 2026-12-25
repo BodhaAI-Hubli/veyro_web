@@ -386,6 +386,20 @@ export async function getLatestPublicVideos(options?: {
 }
 
 /**
+ * Compute a UTC-midnight-aligned ISO cutoff 30 days ago inside `"use cache"`
+ * so Cache Components and Partial Prefetching never read uncached `Date.now()`
+ * during prerendering, while keeping trending queries on a stable key.
+ */
+export async function getThirtyDaysCutoffIso(): Promise<string> {
+  "use cache";
+  cacheLife("hours");
+
+  const dayMs = 24 * 60 * 60 * 1000;
+  const todayUtcMidnightMs = Math.floor(Date.now() / dayMs) * dayMs;
+  return new Date(todayUtcMidnightMs - 30 * dayMs).toISOString();
+}
+
+/**
  * Generate a fresh short-lived signed MP4 playback URL for an already-authorized
  * watchable video (used to recover once when a signed playback URL expires).
  */

@@ -74,6 +74,16 @@ describe("Overlay Sidebar on /watch/ routes", () => {
     expect(sidebarHtml).toContain("w-sidebar");
     expect(sidebarHtml).toContain('aria-label="Collapse sidebar"');
 
+    const collapsedHomeHtml = renderToStaticMarkup(<Sidebar defaultCollapsed />);
+    expect(collapsedHomeHtml).toContain("w-[72px]");
+    expect(collapsedHomeHtml).toContain('aria-label="Expand sidebar"');
+    expect(collapsedHomeHtml).toContain("text-[10px]");
+    expect(collapsedHomeHtml).toContain(">Home<");
+    expect(collapsedHomeHtml).toContain(">Shorts<");
+    expect(collapsedHomeHtml).toContain(">Local<");
+    expect(collapsedHomeHtml).toContain(">Subscriptions<");
+    expect(collapsedHomeHtml).toContain(">You<");
+
     const headerHtml = renderToStaticMarkup(<Header />);
     expect(headerHtml).toContain('aria-controls="veyro-nav-drawer"');
     expect(headerHtml).toContain('aria-label="Collapse sidebar"');

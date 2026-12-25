@@ -1,7 +1,8 @@
 import Image from "next/image";
 import Link from "next/link";
-import { MapPin, Play } from "lucide-react";
+import { Play } from "lucide-react";
 import { Avatar, TimeAgo } from "@/components/ui";
+import VideoCardMenu from "@/components/home/VideoCardMenu";
 import { getRegionBySlug } from "@/config/regions";
 import {
   formatDurationBadge,
@@ -38,9 +39,9 @@ export default function VideoCard({
       <Link
         href={videoHref}
         aria-label={`Watch ${video.title}`}
-        className="block rounded-control focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral"
+        className="block rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral"
       >
-        <div className="relative aspect-video overflow-hidden rounded-control border border-white/[0.06] bg-veyro-surface">
+        <div className="relative aspect-video overflow-hidden rounded-xl bg-veyro-surface">
           {video.thumbnail_url ? (
             <Image
               src={video.thumbnail_url}
@@ -48,12 +49,12 @@ export default function VideoCard({
               fill
               priority={priority}
               loading={priority ? undefined : "lazy"}
-              sizes="(max-width: 639px) calc(100vw - 32px), (max-width: 1023px) calc(50vw - 32px), 360px"
+              sizes="(max-width: 639px) calc(100vw - 32px), (max-width: 1023px) calc(50vw - 32px), 33vw"
               className="object-cover transition duration-300 group-hover:scale-[1.03] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
             />
           ) : (
             <div className="flex h-full flex-col items-center justify-center gap-2 bg-gradient-to-br from-veyro-surface via-veyro-surface-alt to-veyro-bg px-4 text-center">
-              <span className="flex h-11 w-11 items-center justify-center rounded-pill border border-white/10 bg-white/5 text-white/85">
+              <span className="flex h-11 w-11 items-center justify-center rounded-pill bg-white/5 text-white/85">
                 <Play size={20} fill="currentColor" aria-hidden="true" />
               </span>
               <span className="text-[10px] font-semibold uppercase tracking-[0.18em] text-veyro-muted">
@@ -63,14 +64,14 @@ export default function VideoCard({
           )}
 
           {durationLabel && (
-            <span className="absolute bottom-2 right-2 rounded-md bg-black/80 px-2 py-0.5 text-xs font-semibold tabular-nums text-white">
+            <span className="absolute bottom-2 right-2 rounded bg-black/80 px-1.5 py-0.5 text-xs font-medium tabular-nums text-white">
               {durationLabel}
             </span>
           )}
         </div>
       </Link>
 
-      <div className="mt-3 flex gap-3">
+      <div className="mt-3 flex items-start gap-3">
         {channelHref ? (
           <Link
             href={channelHref}
@@ -81,7 +82,7 @@ export default function VideoCard({
               src={channel?.avatar_url}
               alt={`${channelName} avatar`}
               name={channelName}
-              size="md"
+              size="sm"
               ring={!channel?.avatar_url}
             />
           </Link>
@@ -90,7 +91,7 @@ export default function VideoCard({
             src={channel?.avatar_url}
             alt={`${channelName} avatar`}
             name={channelName}
-            size="md"
+            size="sm"
             ring={!channel?.avatar_url}
           />
         )}
@@ -100,23 +101,32 @@ export default function VideoCard({
             href={videoHref}
             className="rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral"
           >
-            <h3 className="line-clamp-2 text-sm font-semibold leading-5 text-white transition group-hover:text-white/90">
+            <h3 className="line-clamp-2 text-[15px] font-semibold leading-snug text-white transition group-hover:text-white/90">
               {video.title}
             </h3>
           </Link>
 
-          <p className="mt-1 flex flex-wrap items-center gap-x-1.5 text-xs text-veyro-muted">
+          <p className="mt-1 flex items-center gap-1.5 text-[13px] text-veyro-muted">
             {channelHref ? (
               <Link
                 href={channelHref}
-                className="max-w-full truncate rounded-sm transition hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral"
+                className="truncate rounded-sm transition hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral"
               >
                 {channelName}
               </Link>
             ) : (
-              <span className="max-w-full truncate">{channelName}</span>
+              <span className="truncate">{channelName}</span>
             )}
-            <span aria-hidden="true">·</span>
+            {district && (
+              <span
+                title={`Local · ${district.nameEn}`}
+                aria-label={`Local · ${district.nameEn}`}
+                className="inline-block h-2 w-2 shrink-0 rounded-full bg-veyro-gold"
+              />
+            )}
+          </p>
+
+          <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[13px] text-veyro-muted">
             <span>{formatViews(video.view_count)}</span>
             {hasPublishedDate && (
               <>
@@ -130,24 +140,21 @@ export default function VideoCard({
                 <span>{video.language}</span>
               </>
             )}
+            {video.is_short && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="font-medium text-veyro-coral">Short</span>
+              </>
+            )}
           </p>
-
-          {(video.is_short || district) && (
-            <div className="mt-2 flex flex-wrap items-center gap-1.5">
-              {video.is_short && (
-                <span className="inline-block rounded-md border border-veyro-coral/35 bg-veyro-coral/15 px-2 py-0.5 text-[10px] font-semibold text-veyro-coral">
-                  Short
-                </span>
-              )}
-              {district && (
-                <span className="inline-flex items-center gap-1 rounded-md border border-veyro-gold/30 bg-veyro-gold/15 px-2 py-0.5 text-[10px] font-semibold text-veyro-gold">
-                  <MapPin className="h-2.5 w-2.5" aria-hidden="true" />
-                  <span>LOCAL · {district.nameEn}</span>
-                </span>
-              )}
-            </div>
-          )}
         </div>
+
+        <VideoCardMenu
+          videoHref={videoHref}
+          videoTitle={video.title}
+          channelHref={channelHref}
+          channelName={channelName}
+        />
       </div>
     </article>
   );
