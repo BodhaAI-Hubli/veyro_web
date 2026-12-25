@@ -13,6 +13,10 @@ vi.mock("@/components/layout/Sidebar", () => ({
   default: () => <aside data-testid="mock-sidebar" />,
 }));
 
+vi.mock("@/components/layout/SidebarSubscriptions", () => ({
+  default: () => null,
+}));
+
 vi.mock("@/components/layout/MobileBottomNav", () => ({
   default: () => <nav data-testid="mock-bottom-nav" />,
 }));

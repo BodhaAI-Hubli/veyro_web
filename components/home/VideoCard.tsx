@@ -14,7 +14,13 @@ import {
 
 export type { FeedChannel, FeedVideo };
 
-export default function VideoCard({ video }: { video: FeedVideo }) {
+export default function VideoCard({
+  video,
+  priority = false,
+}: {
+  video: FeedVideo;
+  priority?: boolean;
+}) {
   const channel = getVideoChannel(video);
   const channelHref = channel?.handle
     ? `/channel/${encodeURIComponent(channel.handle)}`
@@ -32,24 +38,25 @@ export default function VideoCard({ video }: { video: FeedVideo }) {
       <Link
         href={videoHref}
         aria-label={`Watch ${video.title}`}
-        className="block rounded-control focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4757]"
+        className="block rounded-control focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral"
       >
-        <div className="relative aspect-video overflow-hidden rounded-control border border-white/[0.06] bg-[#1E293B]">
+        <div className="relative aspect-video overflow-hidden rounded-control border border-white/[0.06] bg-veyro-surface">
           {video.thumbnail_url ? (
             <Image
               src={video.thumbnail_url}
               alt={`${video.title} thumbnail`}
               fill
-              sizes="(max-width: 480px) 100vw, (max-width: 1024px) 50vw, (max-width: 1280px) 33vw, 25vw"
-              unoptimized
-              className="object-cover transition duration-300 group-hover:scale-[1.04]"
+              priority={priority}
+              loading={priority ? undefined : "lazy"}
+              sizes="(max-width: 639px) calc(100vw - 32px), (max-width: 1023px) calc(50vw - 32px), 360px"
+              className="object-cover transition duration-300 group-hover:scale-[1.03] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
             />
           ) : (
-            <div className="flex h-full flex-col items-center justify-center gap-2 bg-gradient-to-br from-[#1E293B] via-[#111827] to-[#0B0F19] px-4 text-center">
+            <div className="flex h-full flex-col items-center justify-center gap-2 bg-gradient-to-br from-veyro-surface via-veyro-surface-alt to-veyro-bg px-4 text-center">
               <span className="flex h-11 w-11 items-center justify-center rounded-pill border border-white/10 bg-white/5 text-white/85">
                 <Play size={20} fill="currentColor" aria-hidden="true" />
               </span>
-              <span className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#94A3B8]">
+              <span className="text-[10px] font-semibold uppercase tracking-[0.18em] text-veyro-muted">
                 {video.category || "VEYRO"}
               </span>
             </div>
@@ -60,12 +67,6 @@ export default function VideoCard({ video }: { video: FeedVideo }) {
               {durationLabel}
             </span>
           )}
-
-          <div className="absolute inset-0 flex items-center justify-center bg-black/0 transition group-hover:bg-black/20">
-            <span className="flex h-12 w-12 items-center justify-center rounded-pill bg-[#FF4757]/90 text-white opacity-0 transition group-hover:opacity-100">
-              <Play size={20} fill="currentColor" aria-hidden="true" />
-            </span>
-          </div>
         </div>
       </Link>
 
@@ -74,7 +75,7 @@ export default function VideoCard({ video }: { video: FeedVideo }) {
           <Link
             href={channelHref}
             aria-label={`Visit ${channelName} channel`}
-            className="shrink-0 rounded-pill focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4757]"
+            className="shrink-0 rounded-pill focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral"
           >
             <Avatar
               src={channel?.avatar_url}
@@ -97,37 +98,35 @@ export default function VideoCard({ video }: { video: FeedVideo }) {
         <div className="min-w-0 flex-1">
           <Link
             href={videoHref}
-            className="rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4757]"
+            className="rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral"
           >
             <h3 className="line-clamp-2 text-sm font-semibold leading-5 text-white transition group-hover:text-white/90">
               {video.title}
             </h3>
           </Link>
 
-          {channelHref ? (
-            <Link
-              href={channelHref}
-              className="mt-1 block truncate text-xs text-[#94A3B8] transition hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4757]"
-            >
-              {channelName}
-            </Link>
-          ) : (
-            <p className="mt-1 truncate text-xs text-[#94A3B8]">
-              {channelName}
-            </p>
-          )}
-
-          <p className="mt-0.5 truncate text-xs text-[#94A3B8]">
+          <p className="mt-1 flex flex-wrap items-center gap-x-1.5 text-xs text-veyro-muted">
+            {channelHref ? (
+              <Link
+                href={channelHref}
+                className="max-w-full truncate rounded-sm transition hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral"
+              >
+                {channelName}
+              </Link>
+            ) : (
+              <span className="max-w-full truncate">{channelName}</span>
+            )}
+            <span aria-hidden="true">·</span>
             <span>{formatViews(video.view_count)}</span>
             {hasPublishedDate && (
               <>
-                {" · "}
+                <span aria-hidden="true">·</span>
                 <TimeAgo dateTime={video.created_at} />
               </>
             )}
             {video.language && (
               <>
-                {" · "}
+                <span aria-hidden="true">·</span>
                 <span>{video.language}</span>
               </>
             )}
@@ -136,12 +135,12 @@ export default function VideoCard({ video }: { video: FeedVideo }) {
           {(video.is_short || district) && (
             <div className="mt-2 flex flex-wrap items-center gap-1.5">
               {video.is_short && (
-                <span className="inline-block rounded-md border border-[#FF4757]/35 bg-[#FF4757]/15 px-2 py-0.5 text-[10px] font-semibold text-[#FF4757]">
+                <span className="inline-block rounded-md border border-veyro-coral/35 bg-veyro-coral/15 px-2 py-0.5 text-[10px] font-semibold text-veyro-coral">
                   Short
                 </span>
               )}
               {district && (
-                <span className="inline-flex items-center gap-1 rounded-md border border-[#FFA502]/30 bg-[#FFA502]/15 px-2 py-0.5 text-[10px] font-semibold text-[#FFA502]">
+                <span className="inline-flex items-center gap-1 rounded-md border border-veyro-gold/30 bg-veyro-gold/15 px-2 py-0.5 text-[10px] font-semibold text-veyro-gold">
                   <MapPin className="h-2.5 w-2.5" aria-hidden="true" />
                   <span>LOCAL · {district.nameEn}</span>
                 </span>

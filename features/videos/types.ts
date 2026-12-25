@@ -34,6 +34,7 @@ export interface VideoRecord {
 /** Projection queried by the public home feed and search. */
 export interface PublicVideoRow {
   id: string;
+  channel_id?: string | null;
   title: string;
   status: VideoStatus | string;
   visibility: VideoVisibility | string;
@@ -60,6 +61,7 @@ export type FeedChannel = ChannelSummary;
 
 export interface FeedVideo {
   id: string;
+  channel_id?: string | null;
   title: string;
   status?: VideoStatus | string;
   visibility?: VideoVisibility | string;
@@ -293,6 +295,22 @@ export type GetPublicShortsResult =
       hasMore: boolean;
       isSignedIn: boolean;
     };
+
+export type HomeFeedMode = "for_you" | "latest";
+
+export interface LatestVideosPageResult {
+  videos: FeedVideo[];
+  page: number;
+  pageSize: number;
+  hasMore: boolean;
+  loadError: boolean;
+}
+
+export interface TrendingRegionVideosResult {
+  videos: FeedVideo[];
+  usedFallback: boolean;
+  loadError: boolean;
+}
 
 export type GetShortPlaybackResult =
   | { status: "ok"; playbackUrl: string }

@@ -44,11 +44,11 @@ export default function HeaderRegionChip() {
           ? `Local feed for ${district.nameEn}`
           : "Browse local Karnataka videos"
       }
-      className="inline-flex h-9 max-w-[140px] shrink-0 items-center gap-1.5 rounded-pill px-2.5 text-xs font-medium text-[#CBD5E1] transition hover:bg-[#1E293B]/70 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4757] sm:max-w-[175px]"
+      className="inline-flex min-h-10 max-w-[140px] shrink-0 items-center gap-1.5 rounded-pill px-2.5 text-xs font-medium text-veyro-secondary transition hover:bg-veyro-surface/70 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral sm:max-w-[175px]"
     >
-      <MapPin className="h-3.5 w-3.5 shrink-0 text-[#FFA502]" aria-hidden="true" />
+      <MapPin className="h-3.5 w-3.5 shrink-0 text-veyro-gold" aria-hidden="true" />
       <span className="truncate">{district ? district.nameEn : "Local"}</span>
-      <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[#94A3B8]" aria-hidden="true" />
+      <ChevronDown className="h-3.5 w-3.5 shrink-0 text-veyro-muted" aria-hidden="true" />
     </Link>
   );
 }

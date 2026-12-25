@@ -5,6 +5,7 @@ import type { Metadata } from "next";
 import { Compass, MapPin } from "lucide-react";
 import Header from "@/components/layout/Header";
 import Sidebar from "@/components/layout/Sidebar";
+import SidebarSubscriptions from "@/components/layout/SidebarSubscriptions";
 import MobileBottomNav from "@/components/layout/MobileBottomNav";
 import Footer from "@/components/layout/Footer";
 import VideoCard from "@/components/home/VideoCard";
@@ -239,7 +240,13 @@ export default function LocalPage({
       <Header />
 
       <div className="flex flex-1">
-        <Sidebar />
+        <Sidebar
+          subscriptionsSlot={
+            <Suspense fallback={null}>
+              <SidebarSubscriptions />
+            </Suspense>
+          }
+        />
 
         <section className="flex min-w-0 flex-1 flex-col">
           <div className="mx-auto w-full max-w-container flex-1 px-4 py-5 sm:px-6 lg:px-8">

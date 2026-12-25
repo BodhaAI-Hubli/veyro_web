@@ -17,6 +17,7 @@ import Footer from "@/components/layout/Footer";
 import Header from "@/components/layout/Header";
 import MobileBottomNav from "@/components/layout/MobileBottomNav";
 import Sidebar from "@/components/layout/Sidebar";
+import SidebarSubscriptions from "@/components/layout/SidebarSubscriptions";
 import {
   Avatar,
   EmptyState,
@@ -429,7 +430,13 @@ export default function SubscriptionsPage(props: SubscriptionsPageProps) {
       <Header />
 
       <div className="flex flex-1">
-        <Sidebar />
+        <Sidebar
+          subscriptionsSlot={
+            <Suspense fallback={null}>
+              <SidebarSubscriptions />
+            </Suspense>
+          }
+        />
 
         <section className="flex min-w-0 flex-1 flex-col">
           <div className="mx-auto w-full max-w-container flex-1 px-4 py-5 sm:px-6 lg:px-8">

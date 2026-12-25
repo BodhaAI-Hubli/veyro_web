@@ -89,7 +89,7 @@ export default function Header() {
   }
 
   return (
-    <header className="sticky top-0 z-40 w-full border-b border-white/[0.08] bg-[#0B0F19]/95 text-white backdrop-blur-xl">
+    <header className="sticky top-0 z-40 w-full border-b border-white/[0.08] bg-veyro-bg text-white">
       <div className="grid h-header grid-cols-[minmax(0,1fr)_auto] items-center gap-2 px-3 sm:px-5 lg:grid-cols-[200px_minmax(0,1fr)_auto] lg:gap-4">
         {/* Logo and navigation drawer / collapse toggles */}
         <div className="flex min-w-0 items-center gap-2 sm:gap-3">
@@ -164,18 +164,18 @@ export default function Header() {
           <HeaderRegionChip />
 
           {/* Borderless desktop language switcher (ಕನ್ನಡ / EN) */}
-          <div className="hidden h-10 shrink-0 items-center gap-1 rounded-pill px-2.5 transition hover:bg-[#1E293B]/70 lg:flex">
+          <div className="hidden h-10 shrink-0 items-center gap-1 rounded-pill px-2.5 transition hover:bg-veyro-surface/70 lg:flex">
             <select
               aria-label="Select language"
               value={selectedLanguage}
               onChange={(event) => handleLanguageChange(event.target.value)}
-              className="cursor-pointer bg-transparent py-1.5 text-xs font-medium text-[#CBD5E1] outline-none transition hover:text-white focus-visible:ring-2 focus-visible:ring-[#FF4757]"
+              className="h-10 cursor-pointer bg-transparent py-1.5 text-xs font-medium text-veyro-secondary outline-none transition hover:text-white focus-visible:ring-2 focus-visible:ring-veyro-coral"
             >
               {SUPPORTED_LANGUAGES.map((language) => (
                 <option
                   key={language.code}
                   value={language.code}
-                  className="bg-[#1E293B] text-white"
+                  className="bg-veyro-surface text-white"
                 >
                   {language.code === "kn"
                     ? "ಕನ್ನಡ / EN"

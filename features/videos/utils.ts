@@ -1,4 +1,4 @@
-import { normalizeRegionInput } from "@/config/regions";
+import { getRegionBySlug, normalizeRegionInput } from "@/config/regions";
 import type {
   FeedChannel,
   FeedVideo,
@@ -34,6 +34,7 @@ const VALID_VISIBILITIES: ReadonlySet<VideoVisibility> = new Set([
 export function toFeedVideo(row: PublicVideoRow): FeedVideo {
   return {
     id: row.id,
+    channel_id: row.channel_id ?? null,
     title: row.title,
     status: row.status,
     visibility: row.visibility,
@@ -620,4 +621,178 @@ export function formatStorageBytes(bytes: number): string {
   }
   const gb = bytes / (1024 * 1024 * 1024);
   return `${gb.toFixed(2)} GB`;
+}
+
+/**
+ * Check whether a video is eligible for standard public Home feed sections
+ * (ready, public visibility, and never a vertical Short).
+ */
+export function isPublicHomeVideo(video: FeedVideo): boolean {
+  return (
+    video.status === "ready" &&
+    video.visibility === "public" &&
+    !video.is_short
+  );
+}
+
+/** Filter a feed list down to eligible non-Short public ready Home videos. */
+export function filterPublicHomeVideos(videos: readonly FeedVideo[]): FeedVideo[] {
+  return videos.filter((video) => isPublicHomeVideo(video));
+}
+
+export interface BuildForYouFeedInput {
+  subscribedVideos?: readonly FeedVideo[];
+  regionalVideos?: readonly FeedVideo[];
+  fallbackVideos?: readonly FeedVideo[];
+  subscribedChannelIds?: readonly string[];
+  preferredRegion?: string | null;
+  preferredLanguage?: string | null;
+  limit?: number;
+}
+
+/**
+ * Deterministic v1 "For You" ranking for Home:
+ * 1) Recent videos from channels the viewer subscribes to (newest first),
+ * 2) Videos matching viewer's district AND language (newest first),
+ * 3) Videos matching viewer's district OR language (newest first),
+ * 4) Remaining public ready non-Short videos (newest first).
+ * Deduplicated by ID and capped at 20 items max.
+ */
+export function buildForYouFeed(input: BuildForYouFeedInput): FeedVideo[] {
+  const safeLimit = Math.max(1, Math.min(20, Math.floor(input.limit ?? 20)));
+  const subChannelSet = new Set(
+    (input.subscribedChannelIds ?? [])
+      .map((id) => id.trim())
+      .filter(Boolean),
+  );
+  const preferredRegion = getRegionBySlug(input.preferredRegion)?.slug ?? null;
+  const preferredLanguage = normalizeTextToken(input.preferredLanguage);
+
+  const byId = new Map<string, FeedVideo>();
+  const subscribedBucketIds = new Set<string>();
+
+  for (const item of input.subscribedVideos ?? []) {
+    if (!isPublicHomeVideo(item)) continue;
+    byId.set(item.id, item);
+    subscribedBucketIds.add(item.id);
+  }
+
+  for (const item of [
+    ...(input.regionalVideos ?? []),
+    ...(input.fallbackVideos ?? []),
+  ]) {
+    if (!isPublicHomeVideo(item)) continue;
+    if (!byId.has(item.id)) {
+      byId.set(item.id, item);
+    }
+    if (item.channel_id && subChannelSet.has(item.channel_id)) {
+      subscribedBucketIds.add(item.id);
+    }
+  }
+
+  const getRank = (item: FeedVideo): number => {
+    if (subscribedBucketIds.has(item.id)) return 0;
+
+    const itemRegion = getRegionBySlug(item.region)?.slug ?? null;
+    const itemLanguage = normalizeTextToken(item.language);
+    const matchesRegion = Boolean(
+      preferredRegion && itemRegion && itemRegion === preferredRegion,
+    );
+    const matchesLanguage = Boolean(
+      preferredLanguage && itemLanguage && itemLanguage === preferredLanguage,
+    );
+
+    if (matchesRegion && matchesLanguage) return 1;
+    if (matchesRegion || matchesLanguage) return 2;
+    return 3;
+  };
+
+  return Array.from(byId.values())
+    .sort((a, b) => {
+      const rankDiff = getRank(a) - getRank(b);
+      if (rankDiff !== 0) return rankDiff;
+      return getCreatedAtMs(b.created_at) - getCreatedAtMs(a.created_at);
+    })
+    .slice(0, safeLimit);
+}
+
+/**
+ * Select the most viewed public non-Short videos from a chosen district within
+ * the trailing time cutoff (e.g., 30 days). Never invents placeholder rows.
+ */
+export function selectTrendingInDistrictVideos(
+  videos: readonly FeedVideo[],
+  regionSlug: string | null | undefined,
+  sinceMs: number,
+  limit = 12,
+): FeedVideo[] {
+  const normalizedRegion = getRegionBySlug(regionSlug)?.slug ?? null;
+  if (!normalizedRegion || !Number.isFinite(sinceMs)) {
+    return [];
+  }
+
+  const safeLimit = Math.max(1, Math.min(20, Math.floor(limit)));
+
+  return videos
+    .filter((video) => {
+      if (!isPublicHomeVideo(video)) return false;
+      if ((getRegionBySlug(video.region)?.slug ?? null) !== normalizedRegion) {
+        return false;
+      }
+      return getCreatedAtMs(video.created_at) >= sinceMs;
+    })
+    .sort((a, b) => {
+      const viewDiff = (b.view_count ?? 0) - (a.view_count ?? 0);
+      if (viewDiff !== 0) return viewDiff;
+      return getCreatedAtMs(b.created_at) - getCreatedAtMs(a.created_at);
+    })
+    .slice(0, safeLimit);
+}
+
+/**
+ * Resolve the "Trending in {district}" feed with an explicit, honest fallback
+ * to older top-viewed videos from that same district when the 30-day window
+ * has zero uploads.
+ */
+export function resolveTrendingInDistrictResult(input: {
+  recentTrending: readonly FeedVideo[];
+  allTimeDistrictFallback?: readonly FeedVideo[];
+  regionSlug: string | null | undefined;
+  limit?: number;
+}): { videos: FeedVideo[]; usedFallback: boolean } {
+  const normalizedRegion = getRegionBySlug(input.regionSlug)?.slug ?? null;
+  if (!normalizedRegion) {
+    return { videos: [], usedFallback: false };
+  }
+
+  const safeLimit = Math.max(1, Math.min(20, Math.floor(input.limit ?? 12)));
+  const recent = input.recentTrending
+    .filter(
+      (video) =>
+        isPublicHomeVideo(video) &&
+        (getRegionBySlug(video.region)?.slug ?? null) === normalizedRegion,
+    )
+    .slice(0, safeLimit);
+
+  if (recent.length > 0) {
+    return { videos: recent, usedFallback: false };
+  }
+
+  const fallback = (input.allTimeDistrictFallback ?? [])
+    .filter(
+      (video) =>
+        isPublicHomeVideo(video) &&
+        (getRegionBySlug(video.region)?.slug ?? null) === normalizedRegion,
+    )
+    .sort((a, b) => {
+      const viewDiff = (b.view_count ?? 0) - (a.view_count ?? 0);
+      if (viewDiff !== 0) return viewDiff;
+      return getCreatedAtMs(b.created_at) - getCreatedAtMs(a.created_at);
+    })
+    .slice(0, safeLimit);
+
+  return {
+    videos: fallback,
+    usedFallback: fallback.length > 0,
+  };
 }

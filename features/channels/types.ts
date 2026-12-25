@@ -64,6 +64,13 @@ export interface UserSubscriptionsFeedResult {
   totalPages: number;
 }
 
+export interface SidebarSubscriptionSummary {
+  isSignedIn: boolean;
+  channels: SubscribedChannel[];
+  allChannelIds: string[];
+  loadError: boolean;
+}
+
 export type UpdateChannelRegionResult =
   | { status: "ok"; channelId: string; region: string | null }
   | {

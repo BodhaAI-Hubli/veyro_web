@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildForYouFeed,
   canWatchVideo,
   filterAndSortVideos,
+  filterPublicHomeVideos,
   formatCompactCount,
   formatCreatorProcessingError,
   formatDurationBadge,
@@ -13,9 +15,12 @@ import {
   formatViews,
   getVideoChannel,
   getVideoStatusBadgeMeta,
+  isPublicHomeVideo,
   isUuid,
   matchesCategory,
   normalizeSearchQuery,
+  resolveTrendingInDistrictResult,
+  selectTrendingInDistrictVideos,
   timeAgo,
   toFeedVideo,
   validateVideoMetadataInput,
@@ -406,5 +411,199 @@ describe("features/videos/utils", () => {
     expect(formatDurationBadge(45)).toBe("0:45");
     expect(formatDurationBadge(95)).toBe("1:35");
     expect(formatDurationBadge(3661)).toBe("1:01:01");
+  });
+
+  it("excludes Shorts, private, unlisted, and non-ready items from Home feeds", () => {
+    const base: FeedVideo = {
+      id: "11111111-1111-4111-8111-111111111111",
+      channel_id: "c1",
+      title: "Public Video",
+      status: "ready",
+      visibility: "public",
+      description: null,
+      category: "Tech",
+      language: "Kannada",
+      region: "dharwad",
+      tags: null,
+      thumbnail_url: null,
+      duration_seconds: 120,
+      is_short: false,
+      created_at: "2026-12-20T10:00:00.000Z",
+      view_count: 100,
+      like_count: 10,
+      channels: null,
+    };
+
+    expect(isPublicHomeVideo(base)).toBe(true);
+    expect(isPublicHomeVideo({ ...base, is_short: true })).toBe(false);
+    expect(isPublicHomeVideo({ ...base, visibility: "private" })).toBe(false);
+    expect(isPublicHomeVideo({ ...base, visibility: "unlisted" })).toBe(false);
+    expect(isPublicHomeVideo({ ...base, status: "draft" })).toBe(false);
+
+    const filtered = filterPublicHomeVideos([
+      base,
+      { ...base, id: "2", is_short: true },
+      { ...base, id: "3", visibility: "unlisted" },
+      { ...base, id: "4", visibility: "private" },
+      { ...base, id: "5", status: "draft" },
+    ]);
+    expect(filtered.map((item) => item.id)).toEqual([base.id]);
+  });
+
+  it("orders For You feed by subscriptions, then district+language, then district/language, then newest, capped at 20", () => {
+    const makeVideo = (
+      id: string,
+      overrides: Partial<FeedVideo> = {},
+    ): FeedVideo => ({
+      id,
+      channel_id: "ch-other",
+      title: `Video ${id}`,
+      status: "ready",
+      visibility: "public",
+      description: null,
+      category: "Tech",
+      language: "English",
+      region: "mysuru",
+      tags: null,
+      thumbnail_url: null,
+      duration_seconds: 90,
+      is_short: false,
+      created_at: "2026-12-20T10:00:00.000Z",
+      view_count: 10,
+      like_count: 1,
+      channels: null,
+      ...overrides,
+    });
+
+    const newestFallback = makeVideo("v-newest-other", {
+      created_at: "2026-12-24T12:00:00.000Z",
+    });
+    const regionOnly = makeVideo("v-region-only", {
+      region: "dharwad",
+      language: "English",
+      created_at: "2026-12-19T12:00:00.000Z",
+    });
+    const regionAndLang = makeVideo("v-region-lang", {
+      region: "dharwad",
+      language: "Kannada",
+      created_at: "2026-12-18T12:00:00.000Z",
+    });
+    const subscribedOld = makeVideo("v-sub", {
+      channel_id: "ch-sub",
+      region: "belagavi",
+      language: "English",
+      created_at: "2026-12-10T12:00:00.000Z",
+    });
+    const hiddenShort = makeVideo("v-short", {
+      channel_id: "ch-sub",
+      is_short: true,
+    });
+
+    const signedInOrder = buildForYouFeed({
+      subscribedVideos: [subscribedOld, hiddenShort],
+      regionalVideos: [regionOnly, regionAndLang],
+      fallbackVideos: [newestFallback, subscribedOld],
+      subscribedChannelIds: ["ch-sub"],
+      preferredRegion: "dharwad",
+      preferredLanguage: "Kannada",
+      limit: 20,
+    });
+
+    expect(signedInOrder.map((v) => v.id)).toEqual([
+      "v-sub",
+      "v-region-lang",
+      "v-region-only",
+      "v-newest-other",
+    ]);
+
+    const signedOutOrder = buildForYouFeed({
+      regionalVideos: [regionOnly, regionAndLang],
+      fallbackVideos: [newestFallback],
+      preferredRegion: "dharwad",
+      preferredLanguage: "Kannada",
+    });
+
+    expect(signedOutOrder.map((v) => v.id)).toEqual([
+      "v-region-lang",
+      "v-region-only",
+      "v-newest-other",
+    ]);
+
+    const capped = buildForYouFeed({
+      fallbackVideos: Array.from({ length: 28 }, (_, index) =>
+        makeVideo(`v-${index}`),
+      ),
+      limit: 50,
+    });
+    expect(capped).toHaveLength(20);
+  });
+
+  it("selects Trending in district within 30 days sorted by views and falls back honestly when empty", () => {
+    const nowMs = Date.parse("2026-12-25T00:00:00.000Z");
+    const sinceMs = nowMs - 30 * 24 * 60 * 60 * 1000;
+
+    const makeVideo = (
+      id: string,
+      overrides: Partial<FeedVideo> = {},
+    ): FeedVideo => ({
+      id,
+      title: `Video ${id}`,
+      status: "ready",
+      visibility: "public",
+      description: null,
+      category: "Tech",
+      language: "Kannada",
+      region: "dharwad",
+      tags: null,
+      thumbnail_url: null,
+      duration_seconds: 100,
+      is_short: false,
+      created_at: "2026-12-20T00:00:00.000Z",
+      view_count: 10,
+      like_count: 0,
+      channels: null,
+      ...overrides,
+    });
+
+    const recent = selectTrendingInDistrictVideos(
+      [
+        makeVideo("low", { view_count: 5 }),
+        makeVideo("high", { view_count: 500 }),
+        makeVideo("old", {
+          view_count: 9999,
+          created_at: "2026-10-01T00:00:00.000Z",
+        }),
+        makeVideo("other-district", {
+          region: "udupi",
+          view_count: 9999,
+        }),
+        makeVideo("short", { is_short: true, view_count: 9999 }),
+      ],
+      "dharwad",
+      sinceMs,
+    );
+
+    expect(recent.map((v) => v.id)).toEqual(["high", "low"]);
+
+    const fallbackUsed = resolveTrendingInDistrictResult({
+      recentTrending: [],
+      allTimeDistrictFallback: [
+        makeVideo("older-top", {
+          view_count: 800,
+          created_at: "2026-10-01T00:00:00.000Z",
+        }),
+      ],
+      regionSlug: "dharwad",
+    });
+    expect(fallbackUsed.usedFallback).toBe(true);
+    expect(fallbackUsed.videos.map((v) => v.id)).toEqual(["older-top"]);
+
+    const totallyEmpty = resolveTrendingInDistrictResult({
+      recentTrending: [],
+      allTimeDistrictFallback: [],
+      regionSlug: "dharwad",
+    });
+    expect(totallyEmpty.usedFallback).toBe(false);
+    expect(totallyEmpty.videos).toEqual([]);
   });
 });

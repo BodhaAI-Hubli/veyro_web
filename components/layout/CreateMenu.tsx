@@ -13,7 +13,7 @@ export default function CreateMenu() {
         type="button"
         onClick={() => setOpen((value) => !value)}
         aria-expanded={open}
-        className="inline-flex h-10 items-center gap-1.5 rounded-pill bg-[#FF4757] px-4 text-sm font-semibold text-white shadow-sm transition hover:brightness-110 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+        className="inline-flex min-h-10 items-center gap-1.5 rounded-pill bg-veyro-coral px-4 text-sm font-semibold text-white shadow-sm transition hover:brightness-110 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
       >
         <Plus size={18} className="text-white" aria-hidden="true" />
         <span>Create</span>
@@ -28,7 +28,7 @@ export default function CreateMenu() {
             className="fixed inset-0 z-40 cursor-default"
             onClick={() => setOpen(false)}
           />
-          <div className="absolute right-0 top-12 z-50 w-56 rounded-control border border-white/10 bg-[#1E293B] p-2 shadow-2xl">
+          <div className="absolute right-0 top-12 z-50 w-56 rounded-control border border-white/10 bg-veyro-surface p-2 shadow-2xl">
             <Link
               href="/studio/upload"
               onClick={() => setOpen(false)}

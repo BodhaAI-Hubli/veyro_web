@@ -26,9 +26,9 @@ export default async function NearYouHomeSection({
     : null;
 
   if (!regionSlug) {
-    return <NearYouShelf region={null} result={null} />;
+    return null;
   }
 
-  const result = await getNearYouVideos(regionSlug, 4);
+  const result = await getNearYouVideos(regionSlug, 3);
   return <NearYouShelf region={regionSlug} result={result} />;
 }

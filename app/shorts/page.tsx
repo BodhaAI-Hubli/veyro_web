@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import Header from "@/components/layout/Header";
 import MobileBottomNav from "@/components/layout/MobileBottomNav";
 import Sidebar from "@/components/layout/Sidebar";
+import SidebarSubscriptions from "@/components/layout/SidebarSubscriptions";
 import { ErrorState, Skeleton } from "@/components/ui";
 import ShortsPlayerShell from "@/components/shorts/ShortsPlayerShell";
 import { getPublicShorts } from "@/features/videos/service";
@@ -61,7 +62,13 @@ export default function ShortsPage(props: ShortsPageProps) {
       <Header />
 
       <div className="flex flex-1">
-        <Sidebar />
+        <Sidebar
+          subscriptionsSlot={
+            <Suspense fallback={null}>
+              <SidebarSubscriptions />
+            </Suspense>
+          }
+        />
 
         <section className="min-w-0 flex-1">
           <Suspense fallback={<ShortsSkeleton />}>

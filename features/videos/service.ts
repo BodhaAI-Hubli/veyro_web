@@ -14,10 +14,12 @@ import type {
   GetCreatorVideoByIdResult,
   GetLocalFeedResult,
   GetVideoByIdResult,
+  LatestVideosPageResult,
   LocalFeedTier,
   LocalFeedVideo,
   PublicVideoRow,
   SearchVideosOptions,
+  TrendingRegionVideosResult,
   UpdateVideoDetailsResult,
   VideoQueryResult,
   WatchVideoData,
@@ -30,12 +32,13 @@ import {
   isUuid,
   normalizeSearchQuery,
   orderUpNextVideos,
+  resolveTrendingInDistrictResult,
   toFeedVideo,
   validateVideoMetadataInput,
 } from "./utils";
 
 export const PUBLIC_VIDEO_FEED_SELECT =
-  "id, title, status, visibility, description, category, language, region, tags, thumbnail_url, thumbnail_storage_key, duration_seconds, is_short, created_at, view_count, like_count, channels(channel_name, handle, avatar_url)";
+  "id, channel_id, title, status, visibility, description, category, language, region, tags, thumbnail_url, thumbnail_storage_key, duration_seconds, is_short, created_at, view_count, like_count, channels(channel_name, handle, avatar_url)";
 
 export const WATCH_VIDEO_SELECT =
   "id, title, status, visibility, description, category, language, region, tags, thumbnail_url, thumbnail_storage_key, duration_seconds, is_short, width, height, created_at, view_count, like_count, comment_count, comments_enabled, profile_id, channel_id, storage_key, channels(channel_name, handle, avatar_url, subscriber_count)";
@@ -222,6 +225,7 @@ interface TaggedLocalRow {
 async function queryLocalTierRows(
   regions: readonly string[],
   limit: number,
+  excludeShorts = false,
 ): Promise<{ rows: PublicVideoRow[]; error: boolean }> {
   if (regions.length === 0) {
     return { rows: [], error: false };
@@ -232,6 +236,10 @@ async function queryLocalTierRows(
     .select(PUBLIC_VIDEO_FEED_SELECT)
     .eq("status", "ready")
     .eq("visibility", "public");
+
+  if (excludeShorts) {
+    query = query.eq("is_short", false);
+  }
 
   query =
     regions.length === 1
@@ -254,6 +262,7 @@ async function getCachedLocalFeed(
   regionSlug: string,
   page: number,
   pageSize: number,
+  excludeShorts: boolean,
 ): Promise<GetLocalFeedResult> {
   "use cache";
   cacheLife("minutes");
@@ -279,9 +288,9 @@ async function getCachedLocalFeed(
   const fetchWindow = Math.min(200, page * pageSize + 1);
 
   const [tier1, tier2, tier3] = await Promise.all([
-    queryLocalTierRows([district.slug], fetchWindow),
-    queryLocalTierRows(neighborSlugs, fetchWindow),
-    queryLocalTierRows(otherDistrictSlugs, fetchWindow),
+    queryLocalTierRows([district.slug], fetchWindow, excludeShorts),
+    queryLocalTierRows(neighborSlugs, fetchWindow, excludeShorts),
+    queryLocalTierRows(otherDistrictSlugs, fetchWindow, excludeShorts),
   ]);
 
   if (tier1.error && tier2.error && tier3.error) {
@@ -338,7 +347,7 @@ async function getCachedLocalFeed(
  */
 export async function getLocalFeed(
   rawRegionSlug: string | null | undefined,
-  options?: { page?: number; pageSize?: number },
+  options?: { page?: number; pageSize?: number; excludeShorts?: boolean },
 ): Promise<GetLocalFeedResult> {
   const district = getRegionBySlug(rawRegionSlug);
   if (!district) {
@@ -357,18 +366,287 @@ export async function getLocalFeed(
   );
   const page = Math.max(1, Math.floor(options?.page ?? 1));
 
-  return getCachedLocalFeed(district.slug, page, pageSize);
+  return getCachedLocalFeed(
+    district.slug,
+    page,
+    pageSize,
+    Boolean(options?.excludeShorts),
+  );
 }
 
 /**
  * Fetch the compact "Near you" home shelf for a viewer's chosen district.
+ * Excludes Shorts so the 16:9 shelf shows regular landscape videos.
  */
 export async function getNearYouVideos(
   rawRegionSlug: string | null | undefined,
-  limit = 4,
+  limit = 3,
 ): Promise<GetLocalFeedResult> {
   const safeLimit = Math.max(1, Math.min(MAX_LOCAL_PAGE_SIZE, Math.floor(limit)));
-  return getLocalFeed(rawRegionSlug, { page: 1, pageSize: safeLimit });
+  return getLocalFeed(rawRegionSlug, {
+    page: 1,
+    pageSize: safeLimit,
+    excludeShorts: true,
+  });
+}
+
+/**
+ * Fetch paginated public non-Short videos sorted newest-first for the Home "Latest" grid.
+ */
+export async function getLatestPublicVideos(options?: {
+  page?: number;
+  pageSize?: number;
+}): Promise<LatestVideosPageResult> {
+  "use cache";
+  cacheLife("minutes");
+  cacheTag("public-videos");
+
+  const pageSize = Math.max(1, Math.min(20, Math.floor(options?.pageSize ?? 20)));
+  const page = Math.max(1, Math.floor(options?.page ?? 1));
+  const from = (page - 1) * pageSize;
+  const to = from + pageSize; // fetch +1 row to detect hasMore
+
+  const { data, error } = await publicSupabase
+    .from("videos")
+    .select(PUBLIC_VIDEO_FEED_SELECT)
+    .eq("status", "ready")
+    .eq("visibility", "public")
+    .eq("is_short", false)
+    .order("created_at", { ascending: false })
+    .range(from, to);
+
+  if (error) {
+    console.error("[VEYRO] Latest feed query failed:", error.message);
+    return {
+      videos: [],
+      page,
+      pageSize,
+      hasMore: false,
+      loadError: true,
+    };
+  }
+
+  const rows = (data ?? []) as PublicVideoRow[];
+  const hasMore = rows.length > pageSize;
+  const hydrated = await hydrateFeedRows(rows.slice(0, pageSize));
+
+  return {
+    videos: hydrated,
+    page,
+    pageSize,
+    hasMore,
+    loadError: false,
+  };
+}
+
+/**
+ * Compute a UTC-midnight-aligned ISO cutoff 30 days ago (called inside dynamic
+ * Suspense bounds after reading cookies so cached queries keep a stable key).
+ */
+export function getThirtyDaysCutoffIso(): string {
+  const dayMs = 24 * 60 * 60 * 1000;
+  const todayUtcMidnightMs = Math.floor(Date.now() / dayMs) * dayMs;
+  return new Date(todayUtcMidnightMs - 30 * dayMs).toISOString();
+}
+
+/**
+ * Fetch the most-viewed public non-Short videos from the last 30 days in a district,
+ * falling back honestly to all-time top-viewed videos from that same district when empty.
+ */
+export async function getTrendingInRegionVideos(
+  rawRegionSlug: string | null | undefined,
+  sinceIso: string,
+  limit = 12,
+): Promise<TrendingRegionVideosResult> {
+  "use cache";
+  cacheLife("minutes");
+
+  const district = getRegionBySlug(rawRegionSlug);
+  if (!district) {
+    return { videos: [], usedFallback: false, loadError: false };
+  }
+
+  cacheTag("public-videos", `local-${district.slug}`);
+  const safeLimit = Math.max(1, Math.min(20, Math.floor(limit)));
+
+  const { data: recentData, error: recentError } = await publicSupabase
+    .from("videos")
+    .select(PUBLIC_VIDEO_FEED_SELECT)
+    .eq("status", "ready")
+    .eq("visibility", "public")
+    .eq("is_short", false)
+    .eq("region", district.slug)
+    .gte("created_at", sinceIso)
+    .order("view_count", { ascending: false })
+    .order("created_at", { ascending: false })
+    .limit(safeLimit);
+
+  if (recentError) {
+    console.error("[VEYRO] Trending district query failed:", recentError.message);
+    return { videos: [], usedFallback: false, loadError: true };
+  }
+
+  const recentRows = (recentData ?? []) as PublicVideoRow[];
+  if (recentRows.length > 0) {
+    return {
+      videos: await hydrateFeedRows(recentRows),
+      usedFallback: false,
+      loadError: false,
+    };
+  }
+
+  const { data: fallbackData, error: fallbackError } = await publicSupabase
+    .from("videos")
+    .select(PUBLIC_VIDEO_FEED_SELECT)
+    .eq("status", "ready")
+    .eq("visibility", "public")
+    .eq("is_short", false)
+    .eq("region", district.slug)
+    .order("view_count", { ascending: false })
+    .order("created_at", { ascending: false })
+    .limit(safeLimit);
+
+  if (fallbackError) {
+    console.error(
+      "[VEYRO] Trending district fallback query failed:",
+      fallbackError.message,
+    );
+    return { videos: [], usedFallback: false, loadError: true };
+  }
+
+  const fallbackVideos = await hydrateFeedRows(
+    (fallbackData ?? []) as PublicVideoRow[],
+  );
+
+  return {
+    ...resolveTrendingInDistrictResult({
+      recentTrending: [],
+      allTimeDistrictFallback: fallbackVideos,
+      regionSlug: district.slug,
+      limit: safeLimit,
+    }),
+    loadError: false,
+  };
+}
+
+/**
+ * Fetch recent ready public non-Short videos from channels the viewer subscribes to.
+ */
+export async function getSubscribedChannelRecentVideos(
+  channelIds: readonly string[],
+  limit = 20,
+): Promise<FeedVideo[]> {
+  const validIds = channelIds
+    .map((id) => id.trim())
+    .filter((id) => isUuid(id))
+    .slice(0, 50);
+
+  if (validIds.length === 0) {
+    return [];
+  }
+
+  const safeLimit = Math.max(1, Math.min(20, Math.floor(limit)));
+
+  try {
+    const supabase = await createServerSupabaseClient();
+    const { data, error } = await supabase
+      .from("videos")
+      .select(PUBLIC_VIDEO_FEED_SELECT)
+      .in("channel_id", validIds)
+      .eq("status", "ready")
+      .eq("visibility", "public")
+      .eq("is_short", false)
+      .order("created_at", { ascending: false })
+      .limit(safeLimit);
+
+    if (error) {
+      console.warn(
+        "[VEYRO] Subscribed channels Home feed query failed:",
+        error.message,
+      );
+      return [];
+    }
+
+    return hydrateFeedRows((data ?? []) as PublicVideoRow[]);
+  } catch (error) {
+    console.warn(
+      "[VEYRO] Subscribed channels Home feed lookup failed:",
+      error,
+    );
+    return [];
+  }
+}
+
+/**
+ * Fetch public non-Short candidates matching a viewer's district or language
+ * for Home "For You" v1 ordering.
+ */
+export async function getRegionAndLanguageCandidateVideos(
+  rawRegionSlug: string | null | undefined,
+  rawLanguageLabel: string | null | undefined,
+  limit = 20,
+): Promise<FeedVideo[]> {
+  "use cache";
+  cacheLife("minutes");
+  cacheTag("public-videos");
+
+  const district = getRegionBySlug(rawRegionSlug);
+  const languageLabel = rawLanguageLabel?.trim() || null;
+
+  if (!district && !languageLabel) {
+    return [];
+  }
+
+  const safeLimit = Math.max(1, Math.min(20, Math.floor(limit)));
+  const queries: Promise<{ data: unknown[] | null; error: { message: string } | null }>[] =
+    [];
+
+  if (district) {
+    queries.push(
+      Promise.resolve(
+        publicSupabase
+          .from("videos")
+          .select(PUBLIC_VIDEO_FEED_SELECT)
+          .eq("status", "ready")
+          .eq("visibility", "public")
+          .eq("is_short", false)
+          .eq("region", district.slug)
+          .order("created_at", { ascending: false })
+          .limit(safeLimit),
+      ),
+    );
+  }
+
+  if (languageLabel) {
+    queries.push(
+      Promise.resolve(
+        publicSupabase
+          .from("videos")
+          .select(PUBLIC_VIDEO_FEED_SELECT)
+          .eq("status", "ready")
+          .eq("visibility", "public")
+          .eq("is_short", false)
+          .ilike("language", escapeIlikeTerm(languageLabel))
+          .order("created_at", { ascending: false })
+          .limit(safeLimit),
+      ),
+    );
+  }
+
+  const settled = await Promise.all(queries);
+  const rows: PublicVideoRow[] = [];
+  const seen = new Set<string>();
+
+  for (const res of settled) {
+    if (res.error || !res.data) continue;
+    for (const raw of res.data as PublicVideoRow[]) {
+      if (!raw?.id || seen.has(raw.id)) continue;
+      seen.add(raw.id);
+      rows.push(raw);
+    }
+  }
+
+  return hydrateFeedRows(rows.slice(0, safeLimit));
 }
 
 /**

@@ -1,7 +1,8 @@
-import type { ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
 
 import Header from "@/components/layout/Header";
 import Sidebar from "@/components/layout/Sidebar";
+import SidebarSubscriptions from "@/components/layout/SidebarSubscriptions";
 import MobileBottomNav from "@/components/layout/MobileBottomNav";
 import Footer from "@/components/layout/Footer";
 
@@ -11,7 +12,13 @@ export default function StudioLayout({ children }: { children: ReactNode }) {
       <Header />
 
       <div className="flex flex-1">
-        <Sidebar />
+        <Sidebar
+          subscriptionsSlot={
+            <Suspense fallback={null}>
+              <SidebarSubscriptions />
+            </Suspense>
+          }
+        />
 
         <section className="flex min-w-0 flex-1 flex-col">
           <div className="flex-1">{children}</div>

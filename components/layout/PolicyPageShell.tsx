@@ -1,8 +1,9 @@
-import type { ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import Header from "@/components/layout/Header";
 import Sidebar from "@/components/layout/Sidebar";
+import SidebarSubscriptions from "@/components/layout/SidebarSubscriptions";
 import MobileBottomNav from "@/components/layout/MobileBottomNav";
 import Footer from "@/components/layout/Footer";
 import { BRAND_CONFIG } from "@/config/brand";
@@ -30,7 +31,13 @@ export default function PolicyPageShell({
       <Header />
 
       <div className="flex flex-1">
-        <Sidebar />
+        <Sidebar
+          subscriptionsSlot={
+            <Suspense fallback={null}>
+              <SidebarSubscriptions />
+            </Suspense>
+          }
+        />
 
         <section className="flex min-w-0 flex-1 flex-col">
           <div className="mx-auto w-full max-w-3xl flex-1 px-4 py-8 sm:px-6 lg:px-8">

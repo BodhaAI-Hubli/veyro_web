@@ -9,6 +9,7 @@ import type { PublicVideoRow } from "@/features/videos/types";
 import { isUuid } from "@/features/videos/utils";
 import type {
   ChannelViewerState,
+  SidebarSubscriptionSummary,
   SubscribedChannel,
   SubscriptionMutationResult,
   UserSubscriptionsFeedResult,
@@ -527,6 +528,116 @@ export async function getUserSubscriptionsFeed(options?: {
       page: 1,
       pageSize,
       totalPages: 1,
+    };
+  }
+}
+
+/**
+ * Load a compact summary of channels the current viewer follows (for the Sidebar
+ * subscription list and Home "For You" prioritization). Returns signed-out cleanly
+ * when unauthenticated so callers never render viewer lists while signed out.
+ */
+export async function getViewerSubscriptionSummary(
+  limit = 5,
+): Promise<SidebarSubscriptionSummary> {
+  const safeLimit = Math.max(1, Math.min(20, Math.floor(limit)));
+  const { userId } = await auth();
+
+  if (!userId) {
+    return {
+      isSignedIn: false,
+      channels: [],
+      allChannelIds: [],
+      loadError: false,
+    };
+  }
+
+  try {
+    const supabase = await createServerSupabaseClient();
+    const { data: profile, error: profileError } = await supabase
+      .from("profiles")
+      .select("id")
+      .eq("clerk_user_id", userId)
+      .maybeSingle();
+
+    if (profileError) {
+      console.error(
+        "[VEYRO] Sidebar subscriptions profile lookup failed:",
+        profileError.message,
+      );
+      return {
+        isSignedIn: true,
+        channels: [],
+        allChannelIds: [],
+        loadError: true,
+      };
+    }
+
+    const profileId = (profile as { id?: string } | null)?.id;
+    if (!profileId) {
+      return {
+        isSignedIn: true,
+        channels: [],
+        allChannelIds: [],
+        loadError: false,
+      };
+    }
+
+    const { data: subRows, error: subError } = await supabase
+      .from("subscriptions")
+      .select(
+        "channel_id, created_at, channels(id, channel_name, handle, avatar_url, subscriber_count)",
+      )
+      .eq("profile_id", profileId)
+      .order("created_at", { ascending: false })
+      .limit(50);
+
+    if (subError) {
+      console.error(
+        "[VEYRO] Sidebar subscriptions list failed:",
+        subError.message,
+      );
+      return {
+        isSignedIn: true,
+        channels: [],
+        allChannelIds: [],
+        loadError: true,
+      };
+    }
+
+    const typedSubs = (subRows ?? []) as SubscriptionJoinRow[];
+    const channels: SubscribedChannel[] = [];
+    const allChannelIds: string[] = [];
+
+    for (const row of typedSubs) {
+      const ch = Array.isArray(row.channels) ? row.channels[0] : row.channels;
+      if (!ch || !ch.id) continue;
+      allChannelIds.push(ch.id);
+      if (channels.length < safeLimit) {
+        channels.push({
+          id: ch.id,
+          channel_name: ch.channel_name,
+          handle: ch.handle,
+          avatar_url: ch.avatar_url ?? null,
+          subscriber_count: toSafeCount(ch.subscriber_count),
+          subscribed_at: row.created_at,
+        });
+      }
+    }
+
+    return {
+      isSignedIn: true,
+      channels,
+      allChannelIds,
+      loadError: false,
+    };
+  } catch (error) {
+    console.error("[VEYRO] getViewerSubscriptionSummary failed:", error);
+    return {
+      isSignedIn: true,
+      channels: [],
+      allChannelIds: [],
+      loadError: true,
     };
   }
 }
