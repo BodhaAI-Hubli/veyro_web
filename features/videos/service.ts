@@ -477,7 +477,7 @@ export async function getWatchPlaybackUrl(
  */
 export async function getTrendingInRegionVideos(
   rawRegionSlug: string | null | undefined,
-  sinceIso: string,
+  sinceIso?: string,
   limit = 12,
 ): Promise<TrendingRegionVideosResult> {
   "use cache";
@@ -490,6 +490,12 @@ export async function getTrendingInRegionVideos(
 
   cacheTag("public-videos", `local-${district.slug}`);
   const safeLimit = Math.max(1, Math.min(20, Math.floor(limit)));
+  const dayMs = 24 * 60 * 60 * 1000;
+  const resolvedSinceIso =
+    sinceIso ??
+    new Date(
+      Math.floor(Date.now() / dayMs) * dayMs - 30 * dayMs,
+    ).toISOString();
 
   const { data: recentData, error: recentError } = await publicSupabase
     .from("videos")
@@ -498,7 +504,7 @@ export async function getTrendingInRegionVideos(
     .eq("visibility", "public")
     .eq("is_short", false)
     .eq("region", district.slug)
-    .gte("created_at", sinceIso)
+    .gte("created_at", resolvedSinceIso)
     .order("view_count", { ascending: false })
     .order("created_at", { ascending: false })
     .limit(safeLimit);
