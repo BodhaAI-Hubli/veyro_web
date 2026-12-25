@@ -8,6 +8,17 @@ vi.mock("next/navigation", () => ({
   }),
 }));
 
+vi.mock("@clerk/nextjs", () => ({
+  useUser: () => ({
+    isLoaded: true,
+    user: {
+      fullName: "Karthik",
+      username: "karthik",
+      imageUrl: "https://img.clerk.com/avatar.png",
+    },
+  }),
+}));
+
 import type { ListVideoCommentsResult } from "@/features/comments";
 import { orderUpNextVideos, type FeedVideo, type WatchVideoData } from "@/features/videos";
 import ExpandableDescription from "./ExpandableDescription";
@@ -143,6 +154,8 @@ describe("Watch player & action bar SSR markup", () => {
     expect(withPosterHtml).toContain('preload="metadata"');
     expect(withPosterHtml).toContain('poster="https://cdn.example/poster.jpg"');
     expect(withPosterHtml).toContain('aria-label="Play Poster Video"');
+    expect(withPosterHtml).toContain('aria-label="Playback settings"');
+    expect(withPosterHtml).not.toContain("144p");
     expect(withPosterHtml).not.toContain("blur-");
 
     const noPosterHtml = renderToStaticMarkup(
@@ -237,31 +250,45 @@ describe("Watch player & action bar SSR markup", () => {
     expect(html).toContain("@container");
     expect(html).toContain("@[640px]:flex-row");
     expect(html).toContain("line-clamp-2");
-    // Title card line with @handle, likes, views, TimeAgo, and ...more
-    expect(html).toContain("@testchannel");
-    expect(html).toContain("120 likes");
+    // Structure order: Title <h1> -> Channel row + Action pills -> ExpandableDescription -> Comments
+    const titlePos = html.indexOf("<h1");
+    const subscribePos = html.indexOf("Subscribe");
+    const descPos = html.indexOf('aria-label="Video description and details"');
+    const commentsPos = html.indexOf('aria-label="Comments"');
+    expect(titlePos).toBeGreaterThan(-1);
+    expect(subscribePos).toBeGreaterThan(titlePos);
+    expect(descPos).toBeGreaterThan(subscribePos);
+    expect(commentsPos).toBeGreaterThan(descPos);
+
+    // Description summary line: views · TimeAgo · language (and region when set)
     expect(html).toContain("1.5K views");
     expect(html).toContain('dateTime="2026-12-10T10:00:00.000Z"');
-    expect(html).toContain("...more");
+    expect(html).toContain("Kannada");
+    expect(html).toContain("show more");
     // Channel row
     expect(html).toContain("10 subscribers");
     expect(html).toContain("Subscribe");
-    // Comments sort control: Newest only (no Top yet)
+    // Signed-out comments prompt + Newest sort only (no Top yet)
+    expect(html).toContain("Sign in to comment");
     expect(html).toContain("Newest");
     expect(html).not.toContain(">Top<");
     // Autoplay switch in Up next header
     expect(html).toContain('aria-label="Autoplay next video"');
-    // Action row renders Like, Share, desktop Theater toggle, and More menu inside snap-scrolling toolbar
+    // Action row renders Like, Dislike (NO count), Save, WhatsApp pill, Share, Theater toggle, More menu
     expect(html).toContain('role="toolbar"');
     expect(html).toContain("overflow-x-auto");
     expect(html).toContain("snap-x");
     expect(html).toContain("[scrollbar-width:none]");
     expect(html).toContain('aria-label="Like video"');
+    expect(html).toContain('aria-label="Dislike video"');
+    expect(html).toContain('aria-label="Save to Watch later"');
+    expect(html).toContain("https://wa.me/?text=");
+    expect(html).toContain('target="_blank"');
+    expect(html).toContain('rel="noopener noreferrer"');
     expect(html).toContain('aria-label="Share video"');
     expect(html).toContain('aria-label="More video actions"');
     expect(html).toContain('aria-label="Theater mode"');
-    expect(html).not.toContain("Dislike");
-    expect(html).not.toContain("Save");
+    expect(html.toLowerCase()).not.toContain("dislikes");
     expect(html).not.toContain("Playlist");
     expect(html).not.toContain("Download");
     expect(html).not.toContain("Tip");
@@ -288,6 +315,7 @@ describe("Watch player & action bar SSR markup", () => {
       />,
     );
 
+    expect(ownerHtml).toContain("https://img.clerk.com/avatar.png");
     expect(ownerHtml).not.toContain("Subscribe");
     expect(ownerHtml).not.toContain('aria-label="Report video"');
     expect(getWatchOverflowMenuItems({ isOwnChannel: true })).toEqual([
@@ -311,6 +339,23 @@ describe("Watch player & action bar SSR markup", () => {
     expect(actionRowHtml).toContain('aria-label="Share video"');
     expect(actionRowHtml).toContain('aria-label="More video actions"');
 
+    // ExpandableDescription includes "{district}, Karnataka" only when region is valid
+    const withRegionHtml = renderToStaticMarkup(
+      <ExpandableDescription
+        description="Plain description"
+        viewCount={2500}
+        uploadDate="10 Dec 2026"
+        createdAt="2026-12-10T10:00:00.000Z"
+        category="Music"
+        language="Kannada"
+        region="dharwad"
+        tags={[]}
+      />,
+    );
+    expect(withRegionHtml).toContain("Dharwad, Karnataka");
+    expect(withRegionHtml).toContain("2.5K views");
+    expect(withRegionHtml).toContain("Kannada");
+
     // ExpandableDescription omits district pill when region is unset/invalid
     const withoutRegionHtml = renderToStaticMarkup(
       <ExpandableDescription
@@ -331,12 +376,11 @@ describe("Watch player & action bar SSR markup", () => {
     expect(withoutRegionHtml).not.toContain("/local?region=");
   });
 
-  it("filters Up Next videos by all, channel handle, and language cleanly", () => {
+  it("filters Up Next videos by all, channel handle, region, and category cleanly and excludes Shorts/private/unlisted", () => {
     const base = {
       status: "ready" as const,
       visibility: "public" as const,
       description: null,
-      category: "Music",
       tags: null,
       thumbnail_url: null,
       created_at: "2026-12-10T10:00:00.000Z",
@@ -348,7 +392,9 @@ describe("Watch player & action bar SSR markup", () => {
       {
         ...base,
         id: "a1",
-        title: "Same Channel Kannada",
+        title: "Same Channel Dharwad Music",
+        category: "Music",
+        region: "dharwad",
         language: "Kannada",
         profile_id: "p1",
         channel_id: "c1",
@@ -359,7 +405,9 @@ describe("Watch player & action bar SSR markup", () => {
       {
         ...base,
         id: "a2",
-        title: "Other Channel Kannada",
+        title: "Other Channel Dharwad Tech",
+        category: "Tech",
+        region: "dharwad",
         language: "Kannada",
         profile_id: "p2",
         channel_id: "c2",
@@ -370,7 +418,9 @@ describe("Watch player & action bar SSR markup", () => {
       {
         ...base,
         id: "a3",
-        title: "Same Channel Hindi",
+        title: "Same Channel Mysuru Music",
+        category: "Music",
+        region: "mysuru",
         language: "Hindi",
         profile_id: "p1",
         channel_id: "c1",
@@ -378,28 +428,53 @@ describe("Watch player & action bar SSR markup", () => {
         playback_url: null,
         channels: { channel_name: "Alpha", handle: "Alpha", avatar_url: null },
       },
+      {
+        ...base,
+        id: "a4",
+        title: "Hidden Short",
+        is_short: true,
+        category: "Music",
+        region: "dharwad",
+        language: "Kannada",
+        profile_id: "p1",
+        channel_id: "c1",
+        storage_key: "v4",
+        playback_url: null,
+        channels: { channel_name: "Alpha", handle: "alpha", avatar_url: null },
+      },
     ];
 
     expect(
       filterRelatedVideos(related, "all", {
         channelHandle: "alpha",
-        language: "Kannada",
+        region: "dharwad",
+        category: "Music",
       }).map((v) => v.id),
     ).toEqual(["a1", "a2", "a3"]);
 
     expect(
       filterRelatedVideos(related, "channel", {
         channelHandle: "alpha",
-        language: "Kannada",
+        region: "dharwad",
+        category: "Music",
       }).map((v) => v.id),
     ).toEqual(["a1", "a3"]);
 
     expect(
-      filterRelatedVideos(related, "language", {
+      filterRelatedVideos(related, "region", {
         channelHandle: "alpha",
-        language: "kannada",
+        region: "dharwad",
+        category: "Music",
       }).map((v) => v.id),
     ).toEqual(["a1", "a2"]);
+
+    expect(
+      filterRelatedVideos(related, "category", {
+        channelHandle: "alpha",
+        region: "dharwad",
+        category: "Music",
+      }).map((v) => v.id),
+    ).toEqual(["a1", "a3"]);
   });
 });
 

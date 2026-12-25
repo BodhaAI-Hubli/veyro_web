@@ -8,6 +8,9 @@ import {
   Clapperboard,
   ListVideo,
   MapPin,
+  History,
+  Clock,
+  ThumbsUp,
   Video,
   Upload,
   CircleUserRound,
@@ -40,6 +43,9 @@ const mainItems: NavItem[] = [
 ];
 
 const accountItems: NavItem[] = [
+  { label: "History", href: "/history", icon: History },
+  { label: "Watch later", href: "/library", icon: Clock },
+  { label: "Liked videos", href: "/library/liked", icon: ThumbsUp },
   { label: "Your account", href: "/profile", icon: CircleUserRound },
   { label: "Your videos", href: "/studio/videos", icon: Video },
 ];
@@ -69,11 +75,13 @@ function NavigationLink({
   item,
   collapsed,
   active,
+  badgeSlot,
   onNavigate,
 }: {
   item: NavItem;
   collapsed: boolean;
   active: boolean;
+  badgeSlot?: ReactNode;
   onNavigate?: () => void;
 }) {
   const Icon = item.icon;
@@ -117,7 +125,12 @@ function NavigationLink({
           active ? "text-veyro-coral" : "text-veyro-muted group-hover:text-veyro-gold"
         }`}
       />
-      {!collapsed && <span className="flex-1 truncate">{item.label}</span>}
+      {!collapsed && (
+        <>
+          <span className="flex-1 truncate">{item.label}</span>
+          {badgeSlot}
+        </>
+      )}
     </Link>
   );
 }
@@ -126,11 +139,13 @@ function SidebarNavigation({
   pathname,
   collapsed,
   subscriptionsSlot,
+  watchLaterBadgeSlot,
   onNavigate,
 }: {
   pathname: string;
   collapsed: boolean;
   subscriptionsSlot?: ReactNode;
+  watchLaterBadgeSlot?: ReactNode;
   onNavigate?: () => void;
 }) {
   return (
@@ -160,6 +175,7 @@ function SidebarNavigation({
             item={item}
             collapsed={collapsed}
             active={item.href ? isSidebarLinkActive(pathname, item.href) : false}
+            badgeSlot={item.href === "/library" ? watchLaterBadgeSlot : undefined}
             onNavigate={onNavigate}
           />
         ))}
@@ -198,8 +214,10 @@ function SidebarNavigation({
 
 export default function Sidebar({
   subscriptionsSlot,
+  watchLaterBadgeSlot,
 }: {
   subscriptionsSlot?: ReactNode;
+  watchLaterBadgeSlot?: ReactNode;
 } = {}) {
   const pathname = usePathname();
   const overlayOnly = isOverlaySidebarRoute(pathname);
@@ -359,6 +377,7 @@ export default function Sidebar({
             pathname={pathname}
             collapsed={collapsed}
             subscriptionsSlot={subscriptionsSlot}
+            watchLaterBadgeSlot={watchLaterBadgeSlot}
           />
         </aside>
       )}
@@ -401,6 +420,7 @@ export default function Sidebar({
               pathname={pathname}
               collapsed={false}
               subscriptionsSlot={subscriptionsSlot}
+              watchLaterBadgeSlot={watchLaterBadgeSlot}
               onNavigate={handleDrawerLinkClick}
             />
           </aside>

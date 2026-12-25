@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import Header from "@/components/layout/Header";
 import Sidebar from "@/components/layout/Sidebar";
 import SidebarSubscriptions from "@/components/layout/SidebarSubscriptions";
+import SidebarWatchLaterCount from "@/components/layout/SidebarWatchLaterCount";
 import MobileBottomNav from "@/components/layout/MobileBottomNav";
 import Footer from "@/components/layout/Footer";
 import {
@@ -25,7 +26,6 @@ import {
   getPublicShortsShelf,
   getRegionAndLanguageCandidateVideos,
   getSubscribedChannelRecentVideos,
-  getThirtyDaysCutoffIso,
   getTrendingInRegionVideos,
   searchVideos,
 } from "@/features/videos/service";
@@ -53,6 +53,11 @@ export default function HomePage({
           subscriptionsSlot={
             <Suspense fallback={null}>
               <SidebarSubscriptions />
+            </Suspense>
+          }
+          watchLaterBadgeSlot={
+            <Suspense fallback={null}>
+              <SidebarWatchLaterCount />
             </Suspense>
           }
         />
@@ -115,9 +120,6 @@ async function HomeFeed({
       null)
     : null;
 
-  // Compute day-aligned 30-day cutoff dynamically inside Suspense after reading cookies.
-  const thirtyDaysAgoIso = getThirtyDaysCutoffIso();
-
   const [
     latestPage,
     shortsResult,
@@ -129,7 +131,7 @@ async function HomeFeed({
     getPublicShortsShelf(8),
     getViewerSubscriptionSummary(5),
     district
-      ? getTrendingInRegionVideos(district.slug, thirtyDaysAgoIso, 12)
+      ? getTrendingInRegionVideos(district.slug, undefined, 12)
       : Promise.resolve(null),
     district || languageLabel
       ? getRegionAndLanguageCandidateVideos(

@@ -110,6 +110,20 @@ body {
   background: #ff4757;
 }
 
+.vjs-veyro .vjs-progress-control:hover .vjs-play-progress::before,
+.vjs-veyro .vjs-progress-control:focus-within .vjs-play-progress::before {
+  content: "";
+  position: absolute;
+  right: -6px;
+  top: 50%;
+  width: 12px;
+  height: 12px;
+  border-radius: 9999px;
+  background: #ff4757;
+  transform: translateY(-50%);
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.9);
+}
+
 .vjs-veyro .vjs-load-progress {
   background: rgba(255, 255, 255, 0.25);
 }

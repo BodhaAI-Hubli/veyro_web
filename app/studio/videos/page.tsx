@@ -8,6 +8,7 @@ import StudioVideoActions from "@/components/studio/StudioVideoActions";
 import VideoStatusBadge from "@/components/studio/VideoStatusBadge";
 import { EmptyState, ErrorState, Skeleton } from "@/components/ui";
 import {
+  formatDislikes,
   formatLikes,
   formatStorageBytes,
   formatUploadDate,
@@ -167,6 +168,8 @@ async function StudioVideosContent({ searchParams }: StudioVideosPageProps) {
                           <span>{formatViews(video.view_count)}</span>
                           <span>·</span>
                           <span>{formatLikes(video.like_count)}</span>
+                          <span>·</span>
+                          <span>{formatDislikes(video.dislike_count)}</span>
                           <span>·</span>
                           <span>{formatStorageBytes(video.file_size_bytes)}</span>
                           <span>·</span>

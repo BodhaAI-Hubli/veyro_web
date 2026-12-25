@@ -3,8 +3,9 @@
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useUser } from "@clerk/nextjs";
 import { ArrowDownWideNarrow, Lock, MessageSquare } from "lucide-react";
-import { Button } from "@/components/ui";
+import { Avatar, Button } from "@/components/ui";
 import {
   MAX_COMMENT_LENGTH,
   type ListVideoCommentsResult,
@@ -33,6 +34,7 @@ export default function CommentsSection({
   isSignedIn,
 }: CommentsSectionProps) {
   const router = useRouter();
+  const { isLoaded: userLoaded, user } = useUser();
   const [sortBy, setSortBy] = useState<CommentSortOption>("newest");
   const [comments, setComments] = useState<VideoComment[]>(initialData.comments);
   const [totalCount, setTotalCount] = useState(initialData.totalCount);
@@ -220,16 +222,29 @@ export default function CommentsSection({
       {commentsEnabled &&
         (isSignedIn ? (
           <form onSubmit={handleSubmit} className="space-y-3">
-            <textarea
-              value={body}
-              onFocus={() => setComposerFocused(true)}
-              onChange={(event) => setBody(event.target.value)}
-              rows={composerFocused || body.length > 0 ? 2 : 1}
-              maxLength={MAX_COMMENT_LENGTH}
-              placeholder="Add a comment..."
-              aria-label="Add a comment"
-              className="w-full resize-none border-b border-slate-700 bg-transparent px-1 py-2 text-sm text-white placeholder:text-veyro-muted outline-none transition focus:border-veyro-coral"
-            />
+            <div className="flex items-start gap-3">
+              <Avatar
+                src={userLoaded ? user?.imageUrl : null}
+                alt={
+                  (userLoaded && (user?.fullName || user?.username)) ||
+                  "Your avatar"
+                }
+                name={
+                  (userLoaded && (user?.fullName || user?.username)) || "You"
+                }
+                size="sm"
+              />
+              <textarea
+                value={body}
+                onFocus={() => setComposerFocused(true)}
+                onChange={(event) => setBody(event.target.value)}
+                rows={composerFocused || body.length > 0 ? 2 : 1}
+                maxLength={MAX_COMMENT_LENGTH}
+                placeholder="Add a comment..."
+                aria-label="Add a comment"
+                className="min-h-10 w-full flex-1 resize-none border-b border-slate-700 bg-transparent px-1 py-2 text-sm text-white placeholder:text-veyro-muted outline-none transition focus:border-veyro-coral"
+              />
+            </div>
 
             {(composerFocused || body.length > 0 || Boolean(errorState)) && (
               <div className="flex flex-wrap items-center justify-between gap-3">

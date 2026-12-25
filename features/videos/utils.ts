@@ -117,6 +117,15 @@ export function formatLikes(value: number | null | undefined): string {
   return `${formatCompactCount(safe)} ${safe === 1 ? "like" : "likes"}`;
 }
 
+/** Format private creator-only dislike count into compact Indian notation. */
+export function formatDislikes(value: number | null | undefined): string {
+  const safe =
+    typeof value === "number" && Number.isFinite(value)
+      ? Math.max(0, Math.floor(value))
+      : 0;
+  return `${formatCompactCount(safe)} ${safe === 1 ? "dislike" : "dislikes"}`;
+}
+
 /** Format subscriber count into compact Indian notation (e.g. 1.2K subscribers, 3.4L subscribers). */
 export function formatSubscribers(value: number | null | undefined): string {
   const safe =

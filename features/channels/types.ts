@@ -68,6 +68,7 @@ export interface SidebarSubscriptionSummary {
   isSignedIn: boolean;
   channels: SubscribedChannel[];
   allChannelIds: string[];
+  watchLaterCount?: number;
   loadError: boolean;
 }
 

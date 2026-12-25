@@ -5,7 +5,10 @@ import {
   UserRound,
   ChevronRight,
   Clapperboard,
+  Clock,
+  History,
   Settings,
+  ThumbsUp,
   LogOut,
   Plus,
   Video,
@@ -39,6 +42,27 @@ const creatorLinks: MenuLink[] = [
     href: "/studio/upload",
     icon: Clapperboard,
     description: "Publish an MP4 to your channel",
+  },
+];
+
+const libraryLinks: MenuLink[] = [
+  {
+    label: "History",
+    href: "/history",
+    icon: History,
+    description: "Videos you recently watched",
+  },
+  {
+    label: "Watch later",
+    href: "/library",
+    icon: Clock,
+    description: "Saved videos to watch anytime",
+  },
+  {
+    label: "Liked videos",
+    href: "/library/liked",
+    icon: ThumbsUp,
+    description: "Videos you liked",
   },
 ];
 
@@ -256,6 +280,17 @@ export default function ProfileMenuPanel({
               />
             </button>
           </div>
+        </div>
+
+        {/* Library & activity */}
+        <div className="border-b border-white/[0.07] p-2">
+          <p className="px-3 pb-1 pt-2 text-[10px] font-bold uppercase tracking-[0.18em] text-slate-500">
+            You
+          </p>
+
+          {libraryLinks.map((item) => (
+            <MenuItem key={item.href} item={item} onNavigate={onClose} />
+          ))}
         </div>
 
         {/* Account settings */}

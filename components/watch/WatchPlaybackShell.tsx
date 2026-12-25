@@ -10,13 +10,17 @@ import type { ListVideoCommentsResult } from "@/features/comments";
 import {
   formatSubscribers,
   type FeedVideo,
+  type VideoReactionValue,
   type WatchVideoData,
 } from "@/features/videos";
 import CommentsSection from "./CommentsSection";
+import DislikeButton from "./DislikeButton";
 import ExpandableDescription from "./ExpandableDescription";
 import KeyboardShortcutsModal from "./KeyboardShortcutsModal";
+import LikeButton from "./LikeButton";
 import RelatedVideosList from "./RelatedVideosList";
 import ReportModal from "./ReportModal";
+import SaveButton from "./SaveButton";
 import VideoPlayer from "./VideoPlayer";
 import WatchActionRow from "./WatchActionRow";
 import {
@@ -55,6 +59,7 @@ export default function WatchPlaybackShell({
 }: WatchPlaybackShellProps) {
   const router = useRouter();
   const playerTimeRef = useRef<() => number>(() => 0);
+  const lastProgressSyncMsRef = useRef<number>(0);
 
   const [reportModalOpen, setReportModalOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
@@ -64,8 +69,9 @@ export default function WatchPlaybackShell({
     channelId: string;
     count: number;
   } | null>(null);
-  const [likeOverride, setLikeOverride] = useState<{
+  const [reactionOverride, setReactionOverride] = useState<{
     videoId: string;
+    reaction: VideoReactionValue;
     likeCount: number;
   } | null>(null);
   const [overrideState, setOverrideState] = useState<{
@@ -98,9 +104,21 @@ export default function WatchPlaybackShell({
       ? overrideState.viewCount
       : Math.max(0, video.view_count ?? 0);
 
+  const initialReaction: VideoReactionValue =
+    video.viewerReaction === 1 || video.viewerReaction === -1
+      ? video.viewerReaction
+      : video.likedByViewer
+        ? 1
+        : 0;
+
+  const activeReaction: VideoReactionValue =
+    reactionOverride && reactionOverride.videoId === video.id
+      ? reactionOverride.reaction
+      : initialReaction;
+
   const likeCount =
-    likeOverride && likeOverride.videoId === video.id
-      ? likeOverride.likeCount
+    reactionOverride && reactionOverride.videoId === video.id
+      ? reactionOverride.likeCount
       : Math.max(0, video.like_count ?? 0);
 
   function handleToggleTheater() {
@@ -149,6 +167,37 @@ export default function WatchPlaybackShell({
     }
   }
 
+  function handleProgressSync({
+    progressSeconds,
+    durationSeconds,
+    reason,
+  }: {
+    progressSeconds: number;
+    durationSeconds: number | null;
+    reason: "interval" | "pause" | "pagehide" | "ended";
+  }) {
+    if (!isPlaybackReady || !isSignedIn || video.watchHistoryPaused) return;
+
+    const now = Date.now();
+    if (reason === "interval" && now - lastProgressSyncMsRef.current < 14_000) {
+      return;
+    }
+    lastProgressSyncMsRef.current = now;
+
+    void fetch("/api/history", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      keepalive: true,
+      body: JSON.stringify({
+        videoId: video.id,
+        progressSeconds,
+        durationSeconds,
+      }),
+    }).catch(() => {
+      // History sync failures must never interrupt playback
+    });
+  }
+
   const playerNode =
     isPlaybackReady && video.playback_url ? (
       <VideoPlayer
@@ -161,10 +210,13 @@ export default function WatchPlaybackShell({
         height={video.height}
         theaterMode={theaterMode}
         initialStartSeconds={initialStartSeconds}
+        initialResumeSeconds={isSignedIn ? video.initialResumeSeconds : null}
         autoplayTarget={autoplayTarget}
         autoplayEnabled={autoplayEnabled}
+        onToggleAutoplay={setAutoplayEnabled}
         onAutoplayNavigate={(nextId) => router.push(`/watch/${nextId}`)}
         onPlaybackQualified={handlePlaybackQualified}
+        onProgressSync={handleProgressSync}
         onOpenShortcuts={() => setShortcutsOpen(true)}
         playerTimeRef={playerTimeRef}
       />
@@ -204,24 +256,20 @@ export default function WatchPlaybackShell({
 
   const detailsAndCommentsNode = (
     <>
-      {/* 1. Title card */}
-      <ExpandableDescription
-        title={video.title}
-        visibility={video.visibility}
-        channelHandle={channelHandle}
-        channelHref={channelHref}
-        description={video.description}
-        likeCount={likeCount}
-        viewCount={viewCount}
-        uploadDate={uploadDate}
-        createdAt={video.created_at}
-        category={video.category}
-        language={video.language}
-        region={video.region}
-        tags={video.tags}
-      />
+      {/* 1. Video title row */}
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <h1 className="text-lg font-bold leading-snug text-white sm:text-xl md:text-2xl">
+          {video.title}
+        </h1>
 
-      {/* 2 & 3. Channel row + horizontally scrollable Action row switched by watch-column container width */}
+        {video.visibility && video.visibility !== "public" && (
+          <span className="rounded-pill border border-white/10 bg-veyro-surface px-3 py-1 text-xs font-medium capitalize text-veyro-secondary">
+            {video.visibility}
+          </span>
+        )}
+      </div>
+
+      {/* 2. Channel row + horizontally scrollable Action row switched by watch-column container width */}
       <div className="mt-3 flex min-h-10 flex-col gap-3 @[640px]:flex-row @[640px]:items-center @[640px]:justify-between">
         <div className="flex min-h-10 min-w-0 items-center justify-between gap-3 @[640px]:justify-start">
           <div className="flex min-w-0 flex-1 items-center gap-3">
@@ -285,19 +333,62 @@ export default function WatchPlaybackShell({
         <WatchActionRow
           videoId={video.id}
           title={video.title}
-          initialLiked={Boolean(video.likedByViewer)}
-          initialLikeCount={video.like_count ?? 0}
+          initialLiked={activeReaction === 1}
+          initialLikeCount={likeCount}
           isSignedIn={isSignedIn}
           isOwnChannel={isOwnChannel}
           onReportClick={handleReportClick}
           onOpenShortcuts={() => setShortcutsOpen(true)}
           getCurrentTime={() => playerTimeRef.current()}
-          extraPills={theaterPill}
-          onLikeStateChange={({ likeCount: updatedLikes }) =>
-            setLikeOverride({ videoId: video.id, likeCount: updatedLikes })
+          reactionSlot={
+            <div className="flex shrink-0 items-center gap-1.5">
+              <LikeButton
+                videoId={video.id}
+                initialLiked={activeReaction === 1}
+                initialLikeCount={likeCount}
+                controlledReaction={activeReaction}
+                controlledLikeCount={likeCount}
+                isSignedIn={isSignedIn}
+                onReactionChange={(next) =>
+                  setReactionOverride({ videoId: video.id, ...next })
+                }
+              />
+              <DislikeButton
+                videoId={video.id}
+                isSignedIn={isSignedIn}
+                reaction={activeReaction}
+                currentLikeCount={likeCount}
+                onReactionChange={(next) =>
+                  setReactionOverride({ videoId: video.id, ...next })
+                }
+              />
+            </div>
+          }
+          extraPills={
+            <>
+              <SaveButton
+                videoId={video.id}
+                initialSaved={Boolean(video.savedByViewer)}
+                isSignedIn={isSignedIn}
+              />
+              {theaterPill}
+            </>
           }
         />
       </div>
+
+      {/* 3. Expandable description card */}
+      <ExpandableDescription
+        visibility={video.visibility}
+        description={video.description}
+        viewCount={viewCount}
+        uploadDate={uploadDate}
+        createdAt={video.created_at}
+        category={video.category}
+        language={video.language}
+        region={video.region}
+        tags={video.tags}
+      />
 
       <CommentsSection
         videoId={video.id}
@@ -326,7 +417,8 @@ export default function WatchPlaybackShell({
       videos={relatedVideos}
       currentChannelName={channelName}
       currentChannelHandle={channelHandle}
-      currentLanguage={video.language}
+      currentRegion={video.region}
+      currentCategory={video.category}
       autoplayEnabled={autoplayEnabled}
       onToggleAutoplay={setAutoplayEnabled}
     />

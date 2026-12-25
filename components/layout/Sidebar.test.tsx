@@ -43,8 +43,10 @@ vi.mock("@/components/local/HeaderRegionChip", () => ({
 }));
 
 import Header from "./Header";
+import ProfileMenuPanel from "./ProfileMenuPanel";
 import Sidebar from "./Sidebar";
 import SidebarSubscriptions from "./SidebarSubscriptions";
+import SidebarWatchLaterCount from "./SidebarWatchLaterCount";
 
 describe("Overlay Sidebar on /watch/ routes", () => {
   beforeEach(() => {
@@ -78,14 +80,59 @@ describe("Overlay Sidebar on /watch/ routes", () => {
     expect(headerHtml).toContain("h-header");
   });
 
-  it("omits Local dot, History, Watch Later, and Liked Videos from Sidebar navigation", () => {
+  it("includes History, Watch later, and Liked videos links and omits unbuilt items in Sidebar and You menu", () => {
     mockUsePathname.mockReturnValue("/");
 
     const sidebarHtml = renderToStaticMarkup(<Sidebar />);
-    expect(sidebarHtml).not.toContain("History");
-    expect(sidebarHtml).not.toContain("Watch Later");
-    expect(sidebarHtml).not.toContain("Liked Videos");
+    expect(sidebarHtml).toContain('href="/history"');
+    expect(sidebarHtml).toContain('href="/library"');
+    expect(sidebarHtml).toContain('href="/library/liked"');
+    expect(sidebarHtml).not.toContain("Playlists");
+    expect(sidebarHtml).not.toContain("Downloads");
     expect(sidebarHtml).not.toContain("bg-[#FFA502]");
+
+    const menuHtml = renderToStaticMarkup(
+      <ProfileMenuPanel
+        displayName="Karthik"
+        email="k@veyro.test"
+        username="karthik"
+        avatar={null}
+        confirmSignOut={false}
+        signingOut={false}
+        dataSaver={false}
+        onClose={() => undefined}
+        onConfirmSignOut={() => undefined}
+        onSignOut={() => undefined}
+        onToggleDataSaver={() => undefined}
+      />,
+    );
+    expect(menuHtml).toContain('href="/history"');
+    expect(menuHtml).toContain('href="/library"');
+    expect(menuHtml).toContain('href="/library/liked"');
+    expect(menuHtml).not.toContain("Playlists");
+    expect(menuHtml).not.toContain("Downloads");
+  });
+
+  it("hides Watch later badge when signed out and displays real count when signed in", async () => {
+    mockGetViewerSubscriptionSummary.mockResolvedValueOnce({
+      isSignedIn: false,
+      channels: [],
+      allChannelIds: [],
+      watchLaterCount: 0,
+      loadError: false,
+    });
+    expect(await SidebarWatchLaterCount()).toBeNull();
+
+    mockGetViewerSubscriptionSummary.mockResolvedValueOnce({
+      isSignedIn: true,
+      channels: [],
+      allChannelIds: [],
+      watchLaterCount: 14,
+      loadError: false,
+    });
+    const badgeNode = await SidebarWatchLaterCount();
+    const badgeHtml = renderToStaticMarkup(badgeNode);
+    expect(badgeHtml).toContain("14");
   });
 
   it("hides subscribed channels list when signed out and shows up to 5 + Show more when signed in", async () => {

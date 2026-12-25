@@ -43,9 +43,11 @@ export default function PrivacyPage() {
             <strong className="font-semibold text-white">
               Profile and channel data:
             </strong>{" "}
-            Your onboarding username, display details, channel name, public
-            handle, channel description, avatar image URL, banner URL, and
-            subscriber count.
+            Your onboarding username, display name, profile fields when
+            provided (first name, last name, date of birth, gender, country,
+            bio, avatar URL, banner URL, and watch-history pause setting), plus
+            your channel name, public handle, description, avatar image URL,
+            banner URL, and subscriber count.
           </li>
           <li>
             <strong className="font-semibold text-white">
@@ -58,11 +60,19 @@ export default function PrivacyPage() {
           </li>
           <li>
             <strong className="font-semibold text-white">
-              Engagement and safety data:
+              Engagement, library, watch history, and safety data:
             </strong>{" "}
-            Video likes, channel subscriptions, plain-text comments you post,
-            one-per-day video view records (using daily salted hashes rather
-            than storing raw IP addresses), and safety reports you submit.
+            Likes (also listed in your Liked videos library), private dislikes
+            (never displayed publicly; shown only in aggregate to the video
+            creator in Creator Studio), Watch later saves (up to 500 saved
+            videos per profile), signed-in watch history (video ID, playback
+            progress in seconds, and last-watched timestamp, capped at the 200
+            most recently watched videos; clearing resume progress to 0 once a
+            video reaches 95% watched), channel subscriptions, plain-text
+            comments you post, one-per-day video view records (using daily
+            salted hashes rather than storing raw IP addresses), and safety
+            reports you submit. Signed-out viewers&apos; resume timestamps stay
+            in browser local storage only.
           </li>
           <li>
             <strong>Optional Karnataka district tags &amp; local feed preference:</strong>{" "}
@@ -164,8 +174,9 @@ export default function PrivacyPage() {
           We do not sell personal data. To run the service, data is processed by
           our core infrastructure providers: Clerk (authentication), Supabase
           PostgreSQL (profiles, channels, video metadata, comments, likes,
-          subscriptions, and reports), and Backblaze B2 / CDN delivery (video
-          files and thumbnails). Confidential safety reports are restricted to
+          private dislikes, saved videos, watch history, subscriptions, and
+          reports), and Backblaze B2 / CDN delivery (video files and
+          thumbnails). Confidential safety reports are restricted to
           authorized platform administration and are never exposed to other
           users or creators.
         </p>
@@ -182,8 +193,33 @@ export default function PrivacyPage() {
           can also delete comments directly on watch pages.
         </p>
         <p>
-          To request full deletion of your profile, channel, and account records,
-          email{" "}
+          Signed-in viewers can remove individual items from Watch later in{" "}
+          <Link
+            href="/library"
+            className="text-veyro-coral underline-offset-4 hover:underline"
+          >
+            your library
+          </Link>
+          , toggle off likes or dislikes directly on any video, remove single
+          videos or clear all entries in{" "}
+          <Link
+            href="/history"
+            className="text-veyro-coral underline-offset-4 hover:underline"
+          >
+            watch history
+          </Link>
+          , and enable <em>Pause watch history</em> to stop new watch progress
+          from being stored. Watch history automatically keeps at most the 200
+          most recently watched videos, and Watch later is capped at 500 saved
+          videos.
+        </p>
+        <p>
+          Deleting a video in Creator Studio cascades cleanly to remove linked
+          reactions, Watch later entries, watch history rows, and comments. When
+          an account deletion request is fulfilled, cascading database rules
+          remove the profile along with linked channel, video, reaction, Watch
+          later, watch history, and subscription records. To request full
+          deletion of your profile, channel, and account records, email{" "}
           <a
             href={`mailto:${BRAND_CONFIG.supportEmail}`}
             className="text-veyro-coral underline-offset-4 hover:underline"

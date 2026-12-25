@@ -1,10 +1,26 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Flag, Keyboard, MoreHorizontal } from "lucide-react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { Flag, Keyboard, MessageCircle, MoreHorizontal } from "lucide-react";
 import LikeButton from "./LikeButton";
 import ShareButton from "./ShareButton";
-import { getWatchOverflowMenuItems } from "./watch-player-utils";
+import {
+  buildWatchShareUrl,
+  buildWhatsAppShareUrl,
+  getWatchOverflowMenuItems,
+} from "./watch-player-utils";
+
+function emptySubscribe() {
+  return () => {};
+}
+
+function getClientOriginSnapshot(): string {
+  return window.location.origin;
+}
+
+function getServerOriginSnapshot(): string {
+  return "";
+}
 
 export interface WatchActionRowProps {
   videoId: string;
@@ -17,7 +33,9 @@ export interface WatchActionRowProps {
   onOpenShortcuts?: () => void;
   getCurrentTime?: () => number;
   onLikeStateChange?: (state: { liked: boolean; likeCount: number }) => void;
-  /** Extensible slot reserved for future action pills (e.g. desktop Theater). */
+  /** Optional reaction slot (e.g. controlled Like + Dislike buttons). */
+  reactionSlot?: ReactNode;
+  /** Extensible slot reserved for future action pills (e.g. Save & Theater). */
   extraPills?: ReactNode;
 }
 
@@ -32,11 +50,21 @@ export default function WatchActionRow({
   onOpenShortcuts,
   getCurrentTime,
   onLikeStateChange,
+  reactionSlot,
   extraPills,
 }: WatchActionRowProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const origin = useSyncExternalStore(
+    emptySubscribe,
+    getClientOriginSnapshot,
+    getServerOriginSnapshot,
+  );
+  const whatsAppHref = buildWhatsAppShareUrl(
+    title,
+    buildWatchShareUrl(origin, videoId),
+  );
 
   const menuItems = getWatchOverflowMenuItems({ isOwnChannel });
 
@@ -76,21 +104,38 @@ export default function WatchActionRow({
           aria-label="Video actions"
           className="flex min-h-10 items-center gap-2 overflow-x-auto snap-x snap-mandatory pr-8 @[640px]:pr-0 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
-          <LikeButton
-            videoId={videoId}
-            initialLiked={initialLiked}
-            initialLikeCount={initialLikeCount}
-            isSignedIn={isSignedIn}
-            onLikeStateChange={onLikeStateChange}
-          />
+          {reactionSlot ?? (
+            <LikeButton
+              videoId={videoId}
+              initialLiked={initialLiked}
+              initialLikeCount={initialLikeCount}
+              isSignedIn={isSignedIn}
+              onLikeStateChange={onLikeStateChange}
+            />
+          )}
+
+          {extraPills}
+
+          <a
+            href={whatsAppHref}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={`Share ${title} on WhatsApp`}
+            className="inline-flex h-10 min-h-10 shrink-0 snap-start items-center gap-2 rounded-pill border border-white/10 bg-veyro-surface px-4 text-xs font-semibold text-white transition hover:border-white/20 hover:bg-veyro-surface-alt active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral"
+          >
+            <MessageCircle
+              size={15}
+              className="text-emerald-400"
+              aria-hidden="true"
+            />
+            <span>WhatsApp</span>
+          </a>
 
           <ShareButton
             videoId={videoId}
             title={title}
             getCurrentTime={getCurrentTime}
           />
-
-          {extraPills}
 
           {menuItems.length > 0 && (
             <button

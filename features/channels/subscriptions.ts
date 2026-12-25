@@ -583,14 +583,20 @@ export async function getViewerSubscriptionSummary(
       };
     }
 
-    const { data: subRows, error: subError } = await supabase
-      .from("subscriptions")
-      .select(
-        "channel_id, created_at, channels(id, channel_name, handle, avatar_url, subscriber_count)",
-      )
-      .eq("profile_id", profileId)
-      .order("created_at", { ascending: false })
-      .limit(50);
+    const [{ data: subRows, error: subError }, savedCountRes] = await Promise.all([
+      supabase
+        .from("subscriptions")
+        .select(
+          "channel_id, created_at, channels(id, channel_name, handle, avatar_url, subscriber_count)",
+        )
+        .eq("profile_id", profileId)
+        .order("created_at", { ascending: false })
+        .limit(50),
+      supabase
+        .from("saved_videos")
+        .select("id", { count: "exact", head: true })
+        .eq("profile_id", profileId),
+    ]);
 
     if (subError) {
       console.error(
@@ -625,10 +631,16 @@ export async function getViewerSubscriptionSummary(
       }
     }
 
+    const watchLaterCount =
+      !savedCountRes.error && typeof savedCountRes.count === "number"
+        ? Math.max(0, savedCountRes.count)
+        : 0;
+
     return {
       isSignedIn: true,
       channels,
       allChannelIds,
+      watchLaterCount,
       loadError: false,
     };
   } catch (error) {

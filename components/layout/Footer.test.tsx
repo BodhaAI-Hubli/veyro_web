@@ -17,6 +17,10 @@ vi.mock("@/components/layout/SidebarSubscriptions", () => ({
   default: () => null,
 }));
 
+vi.mock("@/components/layout/SidebarWatchLaterCount", () => ({
+  default: () => null,
+}));
+
 vi.mock("@/components/layout/MobileBottomNav", () => ({
   default: () => <nav data-testid="mock-bottom-nav" />,
 }));

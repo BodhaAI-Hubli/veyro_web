@@ -36,7 +36,13 @@ vi.mock("@/lib/supabase/server", () => ({
   createServerSupabaseClient: mockCreateServerSupabaseClient,
 }));
 
-import { likeVideo, recordVideoView, unlikeVideo } from "./engagement";
+import {
+  getCreatorDislikeCountsMap,
+  likeVideo,
+  recordVideoView,
+  setVideoReaction,
+  unlikeVideo,
+} from "./engagement";
 
 const VIDEO_ID = "11111111-1111-4111-8111-111111111111";
 const PROFILE_ID = "22222222-2222-4222-8222-222222222222";
@@ -296,5 +302,75 @@ describe("features/videos/engagement", () => {
     expect(mockRevalidateTag).toHaveBeenCalledWith(`video-${VIDEO_ID}`, {
       expire: 0,
     });
+  });
+
+  it("handles setVideoReaction transitions without exposing dislike counts and maps 42501/P0002", async () => {
+    mockAuth.mockResolvedValue({ userId: "clerk_viewer" });
+    const rpcMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        data: [{ reaction: 1, like_count: 1 }],
+        error: null,
+      })
+      .mockResolvedValueOnce({
+        data: [{ reaction: -1, like_count: 0 }],
+        error: null,
+      })
+      .mockResolvedValueOnce({
+        data: [{ reaction: 1, like_count: 1 }],
+        error: null,
+      })
+      .mockResolvedValueOnce({
+        data: [{ reaction: 0, like_count: 0 }],
+        error: null,
+      })
+      .mockResolvedValueOnce({
+        data: null,
+        error: { code: "42501", message: "Complete your profile first" },
+      });
+
+    mockCreateServerSupabaseClient.mockResolvedValue({ rpc: rpcMock });
+
+    const r1 = await setVideoReaction(VIDEO_ID, 1);
+    expect(r1).toEqual({ status: "ok", reaction: 1, likeCount: 1 });
+    expect("dislikeCount" in r1).toBe(false);
+
+    const r2 = await setVideoReaction(VIDEO_ID, -1);
+    expect(r2).toEqual({ status: "ok", reaction: -1, likeCount: 0 });
+    expect("dislikeCount" in r2).toBe(false);
+
+    const r3 = await setVideoReaction(VIDEO_ID, 1);
+    expect(r3).toEqual({ status: "ok", reaction: 1, likeCount: 1 });
+
+    const r4 = await setVideoReaction(VIDEO_ID, 0);
+    expect(r4).toEqual({ status: "ok", reaction: 0, likeCount: 0 });
+
+    expect(await setVideoReaction(VIDEO_ID, -1)).toEqual({
+      status: "no_profile",
+      message: "Finish setting up your profile to react to videos.",
+    });
+
+    expect(await setVideoReaction(VIDEO_ID, 2 as never)).toEqual({
+      status: "invalid",
+      message: "Invalid reaction value.",
+    });
+  });
+
+  it("caps creator dislike count queries at 100 unique video IDs", async () => {
+    const rpcMock = vi.fn().mockResolvedValueOnce({
+      data: [{ video_id: VIDEO_ID, dislike_count: 4 }],
+      error: null,
+    });
+    const fakeIds = Array.from({ length: 110 }, (_, idx) =>
+      `11111111-1111-4111-8111-${String(idx).padStart(12, "0")}`,
+    );
+    fakeIds[0] = VIDEO_ID;
+
+    const map = await getCreatorDislikeCountsMap({ rpc: rpcMock } as never, fakeIds);
+    expect(rpcMock).toHaveBeenCalledWith("get_creator_video_dislike_counts", {
+      p_video_ids: expect.any(Array),
+    });
+    expect(rpcMock.mock.calls[0]?.[1]?.p_video_ids).toHaveLength(100);
+    expect(map.get(VIDEO_ID)).toBe(4);
   });
 });
