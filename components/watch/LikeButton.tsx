@@ -4,13 +4,20 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ThumbsUp } from "lucide-react";
-import { formatCompactCount } from "@/features/videos";
+import { formatCompactCount, type VideoReactionValue } from "@/features/videos";
 
 export interface LikeButtonProps {
   videoId: string;
   initialLiked: boolean;
   initialLikeCount: number;
   isSignedIn: boolean;
+  /** Optional controlled state when paired with DislikeButton in WatchPlaybackShell. */
+  controlledReaction?: VideoReactionValue;
+  controlledLikeCount?: number;
+  onReactionChange?: (state: {
+    reaction: VideoReactionValue;
+    likeCount: number;
+  }) => void;
   onLikeStateChange?: (state: { liked: boolean; likeCount: number }) => void;
 }
 
@@ -19,11 +26,14 @@ export default function LikeButton({
   initialLiked,
   initialLikeCount,
   isSignedIn,
+  controlledReaction,
+  controlledLikeCount,
+  onReactionChange,
   onLikeStateChange,
 }: LikeButtonProps) {
   const router = useRouter();
-  const [liked, setLiked] = useState(initialLiked);
-  const [likeCount, setLikeCount] = useState(
+  const [internalLiked, setInternalLiked] = useState(initialLiked);
+  const [internalCount, setInternalCount] = useState(
     Math.max(0, Math.floor(initialLikeCount)),
   );
   const [pending, setPending] = useState(false);
@@ -31,6 +41,13 @@ export default function LikeButton({
     message: string;
     onboardingUrl?: string;
   } | null>(null);
+
+  const isControlled = controlledReaction !== undefined;
+  const liked = isControlled ? controlledReaction === 1 : internalLiked;
+  const likeCount =
+    typeof controlledLikeCount === "number"
+      ? Math.max(0, Math.floor(controlledLikeCount))
+      : internalCount;
 
   async function handleClick() {
     if (!isSignedIn) {
@@ -47,33 +64,57 @@ export default function LikeButton({
 
     if (pending) return;
 
-    const prevLiked = liked;
+    const prevReaction: VideoReactionValue = isControlled
+      ? controlledReaction
+      : internalLiked
+        ? 1
+        : 0;
     const prevCount = likeCount;
-    const nextLiked = !prevLiked;
-    const optimisticCount = Math.max(0, prevCount + (nextLiked ? 1 : -1));
+    const nextReaction: VideoReactionValue = prevReaction === 1 ? 0 : 1;
+    const optimisticCount = Math.max(
+      0,
+      prevCount + (nextReaction === 1 ? 1 : -1),
+    );
 
-    setLiked(nextLiked);
-    setLikeCount(optimisticCount);
-    onLikeStateChange?.({ liked: nextLiked, likeCount: optimisticCount });
+    if (!isControlled) {
+      setInternalLiked(nextReaction === 1);
+      setInternalCount(optimisticCount);
+    }
+    onReactionChange?.({ reaction: nextReaction, likeCount: optimisticCount });
+    onLikeStateChange?.({
+      liked: nextReaction === 1,
+      likeCount: optimisticCount,
+    });
     setPending(true);
     setErrorState(null);
 
     try {
-      const response = await fetch(`/api/videos/${videoId}/like`, {
-        method: nextLiked ? "POST" : "DELETE",
+      const response = await fetch(`/api/videos/${videoId}/reaction`, {
+        method: nextReaction === 1 ? "POST" : "DELETE",
+        headers:
+          nextReaction === 1
+            ? { "Content-Type": "application/json" }
+            : undefined,
+        body: nextReaction === 1 ? JSON.stringify({ value: 1 }) : undefined,
       });
 
       const payload = (await response.json().catch(() => ({}))) as {
-        liked?: boolean;
+        reaction?: VideoReactionValue;
         likeCount?: number;
         error?: string;
         onboardingUrl?: string;
       };
 
-      if (!response.ok || typeof payload.liked !== "boolean") {
-        setLiked(prevLiked);
-        setLikeCount(prevCount);
-        onLikeStateChange?.({ liked: prevLiked, likeCount: prevCount });
+      if (!response.ok || typeof payload.reaction !== "number") {
+        if (!isControlled) {
+          setInternalLiked(prevReaction === 1);
+          setInternalCount(prevCount);
+        }
+        onReactionChange?.({ reaction: prevReaction, likeCount: prevCount });
+        onLikeStateChange?.({
+          liked: prevReaction === 1,
+          likeCount: prevCount,
+        });
         setErrorState({
           message: payload.error ?? "Could not update like. Try again.",
           onboardingUrl: payload.onboardingUrl,
@@ -86,16 +127,29 @@ export default function LikeButton({
         typeof payload.likeCount === "number"
           ? Math.max(0, Math.floor(payload.likeCount))
           : optimisticCount;
-      setLiked(payload.liked);
-      if (typeof payload.likeCount === "number") {
-        setLikeCount(syncedCount);
+      if (!isControlled) {
+        setInternalLiked(payload.reaction === 1);
+        setInternalCount(syncedCount);
       }
-      onLikeStateChange?.({ liked: payload.liked, likeCount: syncedCount });
+      onReactionChange?.({
+        reaction: payload.reaction,
+        likeCount: syncedCount,
+      });
+      onLikeStateChange?.({
+        liked: payload.reaction === 1,
+        likeCount: syncedCount,
+      });
       setPending(false);
     } catch {
-      setLiked(prevLiked);
-      setLikeCount(prevCount);
-      onLikeStateChange?.({ liked: prevLiked, likeCount: prevCount });
+      if (!isControlled) {
+        setInternalLiked(prevReaction === 1);
+        setInternalCount(prevCount);
+      }
+      onReactionChange?.({ reaction: prevReaction, likeCount: prevCount });
+      onLikeStateChange?.({
+        liked: prevReaction === 1,
+        likeCount: prevCount,
+      });
       setErrorState({ message: "Network error while updating like." });
       setPending(false);
     }

@@ -4,6 +4,13 @@ import { KARNATAKA_DISTRICT_SLUGS, getRegionBySlug } from "@/config/regions";
 import type { Channel } from "@/features/channels/types";
 import { publicSupabase } from "@/lib/supabase/public";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
+import {
+  PUBLIC_VIDEO_FEED_SELECT,
+  hasB2ServerConfig,
+  hydrateFeedRows,
+  resolvePublicThumbnailUrl,
+} from "./hydration";
+import { getCreatorDislikeCountsMap } from "./engagement";
 import type {
   CreatorVideoItem,
   CreatorVideoRow,
@@ -22,10 +29,18 @@ import type {
   TrendingRegionVideosResult,
   UpdateVideoDetailsResult,
   VideoQueryResult,
+  VideoReactionValue,
   WatchVideoData,
   WatchVideoMetadata,
   WatchVideoRow,
 } from "./types";
+
+export {
+  PUBLIC_VIDEO_FEED_SELECT,
+  hasB2ServerConfig,
+  hydrateFeedRows,
+  resolvePublicThumbnailUrl,
+};
 import {
   CREATOR_STORAGE_CAP_BYTES,
   canWatchVideo,
@@ -37,80 +52,11 @@ import {
   validateVideoMetadataInput,
 } from "./utils";
 
-export const PUBLIC_VIDEO_FEED_SELECT =
-  "id, channel_id, title, status, visibility, description, category, language, region, tags, thumbnail_url, thumbnail_storage_key, duration_seconds, is_short, created_at, view_count, like_count, channels(channel_name, handle, avatar_url)";
-
 export const WATCH_VIDEO_SELECT =
   "id, title, status, visibility, description, category, language, region, tags, thumbnail_url, thumbnail_storage_key, duration_seconds, is_short, width, height, created_at, view_count, like_count, comment_count, comments_enabled, profile_id, channel_id, storage_key, channels(channel_name, handle, avatar_url, subscriber_count)";
 
 function escapeIlikeTerm(term: string): string {
   return term.replace(/[\\%_]/g, (char) => `\\${char}`);
-}
-
-function getPublicMediaBaseUrl(): string | null {
-  const baseUrl = process.env.NEXT_PUBLIC_MEDIA_BASE_URL?.trim();
-  if (!baseUrl) return null;
-
-  try {
-    return new URL(baseUrl).toString().replace(/\/+$/, "");
-  } catch {
-    return null;
-  }
-}
-
-export function hasB2ServerConfig(): boolean {
-  return Boolean(
-    process.env.B2_ENDPOINT &&
-      process.env.B2_REGION &&
-      process.env.B2_BUCKET_NAME &&
-      process.env.B2_KEY_ID &&
-      process.env.B2_APPLICATION_KEY,
-  );
-}
-
-export async function resolvePublicThumbnailUrl(
-  row: Pick<PublicVideoRow, "thumbnail_url" | "thumbnail_storage_key">,
-): Promise<string | null> {
-  if (row.thumbnail_url) {
-    return row.thumbnail_url;
-  }
-
-  const storageKey = row.thumbnail_storage_key?.trim();
-  if (!storageKey) {
-    return null;
-  }
-
-  const mediaBase = getPublicMediaBaseUrl();
-  if (mediaBase) {
-    return `${mediaBase}/${storageKey.replace(/^\/+/, "")}`;
-  }
-
-  if (!hasB2ServerConfig()) {
-    return null;
-  }
-
-  try {
-    const { createThumbnailPlaybackUrl } = await import("@/lib/b2");
-    return await createThumbnailPlaybackUrl(storageKey);
-  } catch (error) {
-    console.warn("[VEYRO] Thumbnail URL signing failed:", error);
-    return null;
-  }
-}
-
-export async function hydrateFeedRows(
-  rows: PublicVideoRow[],
-): Promise<FeedVideo[]> {
-  return Promise.all(
-    rows.map(async (row) => {
-      const normalized = toFeedVideo(row);
-      const resolvedThumbnailUrl = await resolvePublicThumbnailUrl(row);
-      return {
-        ...normalized,
-        thumbnail_url: resolvedThumbnailUrl,
-      };
-    }),
-  );
 }
 
 async function fetchPublicFeed(
@@ -440,13 +386,89 @@ export async function getLatestPublicVideos(options?: {
 }
 
 /**
- * Compute a UTC-midnight-aligned ISO cutoff 30 days ago (called inside dynamic
- * Suspense bounds after reading cookies so cached queries keep a stable key).
+ * Compute a UTC-midnight-aligned ISO cutoff 30 days ago inside `"use cache"`
+ * so Cache Components and Partial Prefetching never read uncached `Date.now()`
+ * during prerendering, while keeping trending queries on a stable key.
  */
-export function getThirtyDaysCutoffIso(): string {
+export async function getThirtyDaysCutoffIso(): Promise<string> {
+  "use cache";
+  cacheLife("hours");
+
   const dayMs = 24 * 60 * 60 * 1000;
   const todayUtcMidnightMs = Math.floor(Date.now() / dayMs) * dayMs;
   return new Date(todayUtcMidnightMs - 30 * dayMs).toISOString();
+}
+
+/**
+ * Generate a fresh short-lived signed MP4 playback URL for an already-authorized
+ * watchable video (used to recover once when a signed playback URL expires).
+ */
+export async function getWatchPlaybackUrl(
+  videoId: string,
+): Promise<
+  | { status: "ok"; playbackUrl: string }
+  | { status: "not_found" }
+  | { status: "error" }
+> {
+  const normalizedId = videoId.trim();
+  if (!isUuid(normalizedId)) {
+    return { status: "not_found" };
+  }
+
+  const { userId } = await auth();
+  let viewerProfileId: string | null = null;
+  let client = publicSupabase;
+
+  if (userId) {
+    try {
+      client = await createServerSupabaseClient();
+      const { data: profile } = await client
+        .from("profiles")
+        .select("id")
+        .eq("clerk_user_id", userId)
+        .maybeSingle();
+      viewerProfileId = (profile as { id?: string } | null)?.id ?? null;
+    } catch {
+      client = publicSupabase;
+      viewerProfileId = null;
+    }
+  }
+
+  const { data: rawVideo, error } = await client
+    .from("videos")
+    .select("id, profile_id, status, visibility, storage_key")
+    .eq("id", normalizedId)
+    .maybeSingle();
+
+  if (error || !rawVideo) {
+    return { status: "not_found" };
+  }
+
+  const row = rawVideo as {
+    id: string;
+    profile_id: string;
+    status: string;
+    visibility: string;
+    storage_key: string | null;
+  };
+
+  if (!canWatchVideo(row, viewerProfileId)) {
+    return { status: "not_found" };
+  }
+
+  const storageKey = row.storage_key?.trim();
+  if (!storageKey || !hasB2ServerConfig()) {
+    return { status: "error" };
+  }
+
+  try {
+    const { createVideoPlaybackUrl } = await import("@/lib/b2");
+    const playbackUrl = await createVideoPlaybackUrl(storageKey);
+    return { status: "ok", playbackUrl };
+  } catch (err) {
+    console.error("[VEYRO] Watch playback refresh failed:", err);
+    return { status: "error" };
+  }
 }
 
 /**
@@ -752,27 +774,47 @@ export async function getVideoById(
     return { status: "not_found" };
   }
 
-  const [posterUrl, feedResult, subscribedByViewer, likedByViewer] =
-    await Promise.all([
-      resolvePublicThumbnailUrl(row),
-      getPublicVideos(20),
-      viewerProfileId &&
-      client !== publicSupabase &&
-      viewerProfileId !== row.profile_id
-        ? checkViewerSubscribedToChannel(
-            client as Awaited<ReturnType<typeof createServerSupabaseClient>>,
-            viewerProfileId,
-            row.channel_id,
-          )
-        : Promise.resolve(false),
-      viewerProfileId && client !== publicSupabase
-        ? checkViewerLikedVideo(
-            client as Awaited<ReturnType<typeof createServerSupabaseClient>>,
-            normalizedId,
-            viewerProfileId,
-          )
-        : Promise.resolve(false),
-    ]);
+  const [
+    posterUrl,
+    feedResult,
+    subscribedByViewer,
+    viewerReaction,
+    savedByViewer,
+    watchHistoryState,
+  ] = await Promise.all([
+    resolvePublicThumbnailUrl(row),
+    getPublicVideos(20),
+    viewerProfileId &&
+    client !== publicSupabase &&
+    viewerProfileId !== row.profile_id
+      ? checkViewerSubscribedToChannel(
+          client as Awaited<ReturnType<typeof createServerSupabaseClient>>,
+          viewerProfileId,
+          row.channel_id,
+        )
+      : Promise.resolve(false),
+    viewerProfileId && client !== publicSupabase
+      ? checkViewerVideoReaction(
+          client as Awaited<ReturnType<typeof createServerSupabaseClient>>,
+          normalizedId,
+          viewerProfileId,
+        )
+      : Promise.resolve(0 as VideoReactionValue),
+    viewerProfileId && client !== publicSupabase
+      ? checkViewerSavedVideo(
+          client as Awaited<ReturnType<typeof createServerSupabaseClient>>,
+          normalizedId,
+          viewerProfileId,
+        )
+      : Promise.resolve(false),
+    viewerProfileId && client !== publicSupabase
+      ? checkViewerWatchHistoryState(
+          client as Awaited<ReturnType<typeof createServerSupabaseClient>>,
+          normalizedId,
+          viewerProfileId,
+        )
+      : Promise.resolve({ resumeSeconds: null, paused: false }),
+  ]);
 
   let playbackUrl: string | null = null;
 
@@ -807,7 +849,11 @@ export async function getVideoById(
         ? Math.max(0, Math.floor(row.comment_count))
         : 0,
     commentsEnabled: row.comments_enabled !== false,
-    likedByViewer,
+    likedByViewer: viewerReaction === 1,
+    viewerReaction,
+    savedByViewer,
+    initialResumeSeconds: watchHistoryState.resumeSeconds,
+    watchHistoryPaused: watchHistoryState.paused,
     channelSubscriberCount,
     subscribedByViewer,
     isOwnChannel: Boolean(
@@ -852,24 +898,86 @@ async function checkViewerSubscribedToChannel(
   }
 }
 
-async function checkViewerLikedVideo(
+async function checkViewerVideoReaction(
+  client: Awaited<ReturnType<typeof createServerSupabaseClient>>,
+  videoId: string,
+  profileId: string,
+): Promise<VideoReactionValue> {
+  try {
+    const { data, error } = await client
+      .from("likes")
+      .select("value")
+      .eq("video_id", videoId)
+      .eq("profile_id", profileId)
+      .maybeSingle();
+
+    if (error || !data) return 0;
+    const rawValue = (data as { value?: unknown }).value;
+    if (rawValue === 1) return 1;
+    if (rawValue === -1) return -1;
+    return 0;
+  } catch {
+    return 0;
+  }
+}
+
+async function checkViewerSavedVideo(
   client: Awaited<ReturnType<typeof createServerSupabaseClient>>,
   videoId: string,
   profileId: string,
 ): Promise<boolean> {
   try {
     const { data, error } = await client
-      .from("likes")
+      .from("saved_videos")
       .select("id")
       .eq("video_id", videoId)
       .eq("profile_id", profileId)
-      .eq("value", 1)
       .maybeSingle();
 
     if (error) return false;
     return Boolean(data);
   } catch {
     return false;
+  }
+}
+
+async function checkViewerWatchHistoryState(
+  client: Awaited<ReturnType<typeof createServerSupabaseClient>>,
+  videoId: string,
+  profileId: string,
+): Promise<{ resumeSeconds: number | null; paused: boolean }> {
+  try {
+    const [{ data: historyRow }, { data: profileRow }] = await Promise.all([
+      client
+        .from("watch_history")
+        .select("progress_seconds")
+        .eq("video_id", videoId)
+        .eq("profile_id", profileId)
+        .maybeSingle(),
+      client
+        .from("profiles")
+        .select("watch_history_paused")
+        .eq("id", profileId)
+        .maybeSingle(),
+    ]);
+
+    const rawProgress = (historyRow as { progress_seconds?: unknown } | null)
+      ?.progress_seconds;
+    const resumeSeconds =
+      typeof rawProgress === "number" &&
+      Number.isFinite(rawProgress) &&
+      rawProgress >= 5
+        ? Math.floor(rawProgress)
+        : null;
+
+    const paused = Boolean(
+      (profileRow as { watch_history_paused?: boolean | null } | null)
+        ?.watch_history_paused,
+    );
+
+    return { resumeSeconds, paused };
+  } catch {
+    return { resumeSeconds: null, paused: false };
   }
 }
 
@@ -1147,8 +1255,20 @@ export async function getCreatorVideos(options?: {
     };
   }
 
+  const typedRows = (pageRows ?? []) as CreatorVideoRow[];
+  const dislikeCounts = await getCreatorDislikeCountsMap(
+    supabase,
+    typedRows.map((row) => row.id),
+  );
+
   const videos = await Promise.all(
-    ((pageRows ?? []) as CreatorVideoRow[]).map(hydrateCreatorVideo),
+    typedRows.map(async (row) => {
+      const hydrated = await hydrateCreatorVideo(row);
+      return {
+        ...hydrated,
+        dislike_count: dislikeCounts.get(row.id) ?? 0,
+      };
+    }),
   );
 
   return {
@@ -1200,9 +1320,17 @@ export async function getCreatorVideoById(
     return { status: "not_found" };
   }
 
+  const hydrated = await hydrateCreatorVideo(data as CreatorVideoRow);
+  const dislikeCounts = await getCreatorDislikeCountsMap(context.supabase, [
+    normalizedId,
+  ]);
+
   return {
     status: "ok",
-    video: await hydrateCreatorVideo(data as CreatorVideoRow),
+    video: {
+      ...hydrated,
+      dislike_count: dislikeCounts.get(normalizedId) ?? 0,
+    },
   };
 }
 
@@ -1399,5 +1527,21 @@ export async function deleteVideo(videoId: string): Promise<DeleteVideoResult> {
   return { status: "ok", videoId: normalizedId };
 }
 
-export { likeVideo, recordVideoView, unlikeVideo } from "./engagement";
+export {
+  likeVideo,
+  recordVideoView,
+  setVideoReaction,
+  unlikeVideo,
+} from "./engagement";
+export {
+  clearAllWatchHistory,
+  getLikedVideos,
+  getSavedVideos,
+  getWatchHistory,
+  recordWatchProgress,
+  removeWatchHistoryItem,
+  saveVideo,
+  setWatchHistoryPaused,
+  unsaveVideo,
+} from "./library";
 export { getPublicShorts, getShortPlaybackUrl } from "./shorts";

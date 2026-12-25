@@ -92,6 +92,8 @@ export interface WatchVideoRow extends PublicVideoRow {
   storage_key: string;
 }
 
+export type VideoReactionValue = 1 | -1 | 0;
+
 export interface WatchVideoData extends FeedVideo {
   profile_id: string;
   channel_id: string;
@@ -100,6 +102,10 @@ export interface WatchVideoData extends FeedVideo {
   commentCount?: number;
   commentsEnabled?: boolean;
   likedByViewer?: boolean;
+  viewerReaction?: VideoReactionValue;
+  savedByViewer?: boolean;
+  initialResumeSeconds?: number | null;
+  watchHistoryPaused?: boolean;
   channelSubscriberCount?: number;
   subscribedByViewer?: boolean;
   isOwnChannel?: boolean;
@@ -169,6 +175,7 @@ export interface CreatorVideoItem {
   file_size_bytes: number;
   view_count: number;
   like_count: number;
+  dislike_count?: number;
   comment_count: number;
   created_at: string;
   updated_at: string | null;
@@ -250,6 +257,77 @@ export type LikeVideoResult =
         | "not_found"
         | "forbidden"
         | "error";
+      message: string;
+    };
+
+export type SetVideoReactionResult =
+  | { status: "ok"; reaction: VideoReactionValue; likeCount: number }
+  | {
+      status:
+        | "unauthenticated"
+        | "no_profile"
+        | "not_found"
+        | "forbidden"
+        | "invalid"
+        | "error";
+      message: string;
+    };
+
+export type SaveVideoResult =
+  | { status: "ok"; saved: boolean }
+  | {
+      status:
+        | "unauthenticated"
+        | "no_profile"
+        | "not_found"
+        | "forbidden"
+        | "cap_reached"
+        | "error";
+      message: string;
+    };
+
+export type RecordWatchProgressResult =
+  | { status: "recorded"; progressSeconds: number }
+  | { status: "completed"; progressSeconds: number }
+  | { status: "paused"; progressSeconds: number }
+  | {
+      status:
+        | "unauthenticated"
+        | "no_profile"
+        | "not_found"
+        | "invalid"
+        | "error";
+      message: string;
+    };
+
+export interface SavedVideoItem extends FeedVideo {
+  saved_at: string;
+}
+
+export interface LikedVideoItem extends FeedVideo {
+  liked_at: string;
+}
+
+export interface HistoryVideoItem extends FeedVideo {
+  progress_seconds: number;
+  last_watched_at: string;
+}
+
+export interface PagedLibraryResult<T> {
+  status: "ok" | "unauthenticated" | "error";
+  items: T[];
+  page: number;
+  pageSize: number;
+  totalCount: number;
+  totalPages: number;
+  hasMore: boolean;
+  watchHistoryPaused?: boolean;
+}
+
+export type MutateHistoryResult =
+  | { status: "ok"; paused?: boolean }
+  | {
+      status: "unauthenticated" | "no_profile" | "invalid" | "error";
       message: string;
     };
 

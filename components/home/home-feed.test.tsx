@@ -62,27 +62,34 @@ describe("Home feed components", () => {
     );
     expect(html).toContain("Trending in Dharwad");
     expect(html).not.toContain(">Live<");
+    expect(html).toContain("h-8 shrink-0 rounded-lg");
   });
 
-  it("renders duration badge on VideoCard only when duration_seconds is present", () => {
+  it("renders duration badge, 3-dot actions menu, and real-region local indicator on VideoCard", () => {
     const withDuration = renderToStaticMarkup(
       <VideoCard
         video={makeVideo("11111111-1111-4111-8111-111111111111", {
           duration_seconds: 125,
+          region: "dharwad",
         })}
       />,
     );
     expect(withDuration).toContain("2:05");
+    expect(withDuration).toContain("rounded-xl");
+    expect(withDuration).toContain("More actions for Title 11111111-1111-4111-8111-111111111111");
+    expect(withDuration).toContain('aria-label="Local · Dharwad"');
 
-    const withoutDuration = renderToStaticMarkup(
+    const withoutDurationOrRegion = renderToStaticMarkup(
       <VideoCard
         video={makeVideo("22222222-2222-4222-8222-222222222222", {
           duration_seconds: null,
+          region: null,
         })}
       />,
     );
-    expect(withoutDuration).not.toContain("tabular-nums");
-    expect(withoutDuration).not.toContain("2:05");
+    expect(withoutDurationOrRegion).not.toContain("tabular-nums");
+    expect(withoutDurationOrRegion).not.toContain("2:05");
+    expect(withoutDurationOrRegion).not.toContain("Local ·");
   });
 
   it("renders Happening in {district} only when region is chosen, with See all and gentle prompt below 3 cards", () => {
@@ -165,6 +172,7 @@ describe("Home feed components", () => {
     expect(html).toContain("Shelf Short Item");
     expect(html).toContain("Latest Video Item");
     expect(html).toContain("Load more");
+    expect(html).toContain("gap-x-4 gap-y-8 sm:grid-cols-2 lg:grid-cols-3");
 
     const posNear = html.indexOf("Happening in Dharwad");
     const posRecommended = html.indexOf("Recommended for you");

@@ -100,6 +100,7 @@ import {
   getPublicShortsShelf,
   getPublicVideos,
   getPublicWatchMetadata,
+  getThirtyDaysCutoffIso,
   getVideoById,
   searchVideos,
 } from "./service";
@@ -464,5 +465,16 @@ describe("features/videos/service", () => {
     const shelf = await getPublicShortsShelf(8);
     expect(shelf.loadError).toBe(false);
     expect(mockThirdEq).toHaveBeenCalledWith("is_short", true);
+  });
+
+  it("computes a cached UTC-midnight 30-day cutoff ISO string", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date("2026-12-25T14:22:10.000Z"));
+      const cutoff = await getThirtyDaysCutoffIso();
+      expect(cutoff).toBe("2026-11-25T00:00:00.000Z");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

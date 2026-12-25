@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState, type MutableRefObject } from "react";
-import { FastForward, Play, RotateCcw, X } from "lucide-react";
+import { useEffect, useRef, useState, useSyncExternalStore, type MutableRefObject } from "react";
+import { AlertTriangle, FastForward, Play, RotateCcw, Settings, X } from "lucide-react";
 import videojs from "video.js";
 import type Player from "video.js/dist/types/player";
 import "video.js/dist/video-js.css";
+import { Button } from "@/components/ui";
 import {
   formatDurationBadge,
   getVideoChannel,
@@ -21,6 +22,7 @@ import {
   shouldIgnoreWatchShortcut,
   writeSavedPlaybackRate,
   writeSavedResumePosition,
+  type PlaybackRate,
 } from "./watch-player-utils";
 
 type VideoPlayerProps = {
@@ -33,10 +35,17 @@ type VideoPlayerProps = {
   height?: number | null;
   theaterMode?: boolean;
   initialStartSeconds?: number | null;
+  initialResumeSeconds?: number | null;
   autoplayTarget?: FeedVideo | null;
   autoplayEnabled?: boolean;
+  onToggleAutoplay?: (enabled: boolean) => void;
   onAutoplayNavigate?: (nextVideoId: string) => void;
   onPlaybackQualified?: () => void;
+  onProgressSync?: (payload: {
+    progressSeconds: number;
+    durationSeconds: number | null;
+    reason: "interval" | "pause" | "pagehide" | "ended";
+  }) => void;
   onOpenShortcuts?: () => void;
   playerTimeRef?: MutableRefObject<() => number>;
 };
@@ -59,6 +68,29 @@ function hasValidDimensions(
   );
 }
 
+function subscribeDataSaver(onStoreChange: () => void) {
+  window.addEventListener("veyro:data-saver-change", onStoreChange);
+  return () => {
+    window.removeEventListener("veyro:data-saver-change", onStoreChange);
+  };
+}
+
+function getClientDataSaverSnapshot(): boolean {
+  try {
+    if (window.localStorage.getItem("veyro-data-saver") === "true") {
+      return true;
+    }
+  } catch {
+    // Ignore storage access errors
+  }
+  const nav = navigator as Navigator & { connection?: { saveData?: boolean } };
+  return nav.connection?.saveData === true;
+}
+
+function getServerDataSaverSnapshot(): boolean {
+  return false;
+}
+
 export default function VideoPlayer({
   videoId = "",
   src,
@@ -69,18 +101,23 @@ export default function VideoPlayer({
   height,
   theaterMode = false,
   initialStartSeconds = null,
+  initialResumeSeconds = null,
   autoplayTarget = null,
   autoplayEnabled = false,
+  onToggleAutoplay,
   onAutoplayNavigate,
   onPlaybackQualified,
+  onProgressSync,
   onOpenShortcuts,
   playerTimeRef,
 }: VideoPlayerProps) {
   const playerHostRef = useRef<HTMLDivElement | null>(null);
   const playerRef = useRef<Player | null>(null);
   const ssrVideoRef = useRef<HTMLVideoElement | null>(null);
+  const settingsContainerRef = useRef<HTMLDivElement | null>(null);
 
   const onPlaybackQualifiedRef = useRef(onPlaybackQualified);
+  const onProgressSyncRef = useRef(onProgressSync);
   const onOpenShortcutsRef = useRef(onOpenShortcuts);
   const onAutoplayNavigateRef = useRef(onAutoplayNavigate);
   const autoplayTargetRef = useRef(autoplayTarget);
@@ -92,43 +129,65 @@ export default function VideoPlayer({
   const accumulatedMsRef = useRef(0);
   const qualifiedRef = useRef(false);
   const lastMutedRef = useRef<boolean | null>(null);
+  const urlRefreshAttemptedRef = useRef(false);
+  const pendingRestoreTimeRef = useRef<number | null>(null);
 
+  const dataSaverOn = useSyncExternalStore(
+    subscribeDataSaver,
+    getClientDataSaverSnapshot,
+    getServerDataSaverSnapshot,
+  );
+
+  const [hasStarted, setHasStarted] = useState(false);
   const [vjsReady, setVjsReady] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [playbackRate, setPlaybackRate] = useState<PlaybackRate>(1);
+  const [refreshedSrcState, setRefreshedSrcState] = useState<{
+    baseSrc: string;
+    refreshedSrc: string;
+  } | null>(null);
+  const [playbackError, setPlaybackError] = useState<string | null>(null);
+  const [retrying, setRetrying] = useState(false);
+  const [liveAnnouncement, setLiveAnnouncement] = useState("");
+  const [autoplayCountdown, setAutoplayCountdown] = useState<number | null>(
+    null,
+  );
+  const [resumePromptSeconds, setResumePromptSeconds] = useState<number | null>(
+    null,
+  );
   const [detectedDimensions, setDetectedDimensions] = useState<{
     src: string;
     width: number;
     height: number;
   } | null>(null);
-  const [hasStarted, setHasStarted] = useState(false);
-  const [liveAnnouncement, setLiveAnnouncement] = useState("");
-  const [resumePromptSeconds, setResumePromptSeconds] = useState<number | null>(
-    null,
-  );
-  const [autoplayCountdown, setAutoplayCountdown] = useState<number | null>(
-    null,
-  );
 
-  const effectiveWidth = hasValidDimensions(width, height)
+  const activeSrc =
+    refreshedSrcState && refreshedSrcState.baseSrc === src
+      ? refreshedSrcState.refreshedSrc
+      : src;
+
+  const activeWidth = hasValidDimensions(width, height)
     ? width
-    : detectedDimensions?.src === src
+    : detectedDimensions?.src === activeSrc
       ? detectedDimensions.width
       : null;
-  const effectiveHeight = hasValidDimensions(width, height)
+
+  const activeHeight = hasValidDimensions(width, height)
     ? height
-    : detectedDimensions?.src === src
+    : detectedDimensions?.src === activeSrc
       ? detectedDimensions.height
       : null;
 
-  const aspectCategory = classifyVideoAspectRatio(
-    effectiveWidth,
-    effectiveHeight,
-  );
-  const isAmbientStage =
-    aspectCategory === "vertical" || aspectCategory === "square";
+  const aspectCategory = classifyVideoAspectRatio(activeWidth, activeHeight);
+  const isAmbientStage = aspectCategory !== "landscape";
 
   useEffect(() => {
     onPlaybackQualifiedRef.current = onPlaybackQualified;
   }, [onPlaybackQualified]);
+
+  useEffect(() => {
+    onProgressSyncRef.current = onProgressSync;
+  }, [onProgressSync]);
 
   useEffect(() => {
     onOpenShortcutsRef.current = onOpenShortcuts;
@@ -144,9 +203,6 @@ export default function VideoPlayer({
 
   useEffect(() => {
     autoplayEnabledRef.current = autoplayEnabled;
-    if (!autoplayEnabled) {
-      queueMicrotask(() => setAutoplayCountdown(null));
-    }
   }, [autoplayEnabled]);
 
   useEffect(() => {
@@ -168,6 +224,7 @@ export default function VideoPlayer({
     let active = true;
     queueMicrotask(() => {
       if (!active) return;
+      setPlaybackRate(readSavedPlaybackRate());
       if (
         !videoId ||
         (initialStartSeconds !== null && initialStartSeconds !== undefined)
@@ -175,12 +232,44 @@ export default function VideoPlayer({
         setResumePromptSeconds(null);
         return;
       }
+      if (
+        typeof initialResumeSeconds === "number" &&
+        Number.isFinite(initialResumeSeconds) &&
+        initialResumeSeconds >= 5
+      ) {
+        setResumePromptSeconds(Math.floor(initialResumeSeconds));
+        return;
+      }
       setResumePromptSeconds(readSavedResumePosition(videoId));
     });
     return () => {
       active = false;
     };
-  }, [videoId, initialStartSeconds]);
+  }, [videoId, initialStartSeconds, initialResumeSeconds]);
+
+  useEffect(() => {
+    if (!settingsOpen) return;
+    function handlePointerDown(event: PointerEvent) {
+      if (
+        settingsContainerRef.current &&
+        event.target instanceof Node &&
+        !settingsContainerRef.current.contains(event.target)
+      ) {
+        setSettingsOpen(false);
+      }
+    }
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setSettingsOpen(false);
+      }
+    }
+    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [settingsOpen]);
 
   useEffect(() => {
     const player = playerRef.current;
@@ -192,6 +281,33 @@ export default function VideoPlayer({
       player.removeClass("vjs-veyro-ambient");
     }
   }, [isAmbientStage, vjsReady]);
+
+  async function attemptRefreshSignedUrl(): Promise<boolean> {
+    if (!videoId || urlRefreshAttemptedRef.current) {
+      return false;
+    }
+    urlRefreshAttemptedRef.current = true;
+
+    try {
+      const response = await fetch(`/api/videos/${videoId}/playback`, {
+        cache: "no-store",
+      });
+      if (!response.ok) return false;
+      const payload = (await response.json().catch(() => null)) as {
+        playbackUrl?: string;
+      } | null;
+
+      if (!payload?.playbackUrl) return false;
+      setPlaybackError(null);
+      setRefreshedSrcState({
+        baseSrc: src,
+        refreshedSrc: payload.playbackUrl,
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  }
 
   useEffect(() => {
     const host = playerHostRef.current;
@@ -220,9 +336,14 @@ export default function VideoPlayer({
       bigPlayButton: false,
       playbackRates: [...ALLOWED_PLAYBACK_RATES],
       poster: poster || undefined,
-      sources: [{ src, type: "video/mp4" }],
+      sources: [{ src: activeSrc, type: "video/mp4" }],
       controlBar: {
         pictureInPictureToggle: true,
+        playbackRateMenuButton: false,
+        subsCapsButton: false,
+        chaptersButton: false,
+        descriptionsButton: false,
+        audioTrackButton: false,
       },
       userActions: {
         hotkeys: false,
@@ -240,6 +361,7 @@ export default function VideoPlayer({
       lastMutedRef.current = Boolean(player.muted());
       queueMicrotask(() => {
         if (!cancelled) {
+          setPlaybackError(null);
           setVjsReady(true);
         }
       });
@@ -251,10 +373,22 @@ export default function VideoPlayer({
       const videoHeight = player.videoHeight();
       if (hasValidDimensions(videoWidth, videoHeight)) {
         setDetectedDimensions({
-          src,
+          src: activeSrc,
           width: videoWidth,
           height: videoHeight,
         });
+      }
+
+      if (pendingRestoreTimeRef.current !== null) {
+        const restored = clampStartTimeSeconds(
+          pendingRestoreTimeRef.current,
+          player.duration(),
+        );
+        pendingRestoreTimeRef.current = null;
+        if (restored !== null && restored > 0) {
+          player.currentTime(restored);
+        }
+        return;
       }
 
       const startAt = clampStartTimeSeconds(
@@ -269,7 +403,11 @@ export default function VideoPlayer({
     player.on("ratechange", () => {
       if (cancelled) return;
       const rate = player.playbackRate();
-      if (typeof rate === "number") {
+      if (
+        typeof rate === "number" &&
+        ALLOWED_PLAYBACK_RATES.includes(rate as PlaybackRate)
+      ) {
+        setPlaybackRate(rate as PlaybackRate);
         writeSavedPlaybackRate(rate);
       }
     });
@@ -286,6 +424,7 @@ export default function VideoPlayer({
     player.on("play", () => {
       if (cancelled) return;
       setHasStarted(true);
+      setPlaybackError(null);
       setAutoplayCountdown(null);
       setLiveAnnouncement("Playing");
       if (!qualifiedRef.current) {
@@ -297,6 +436,18 @@ export default function VideoPlayer({
       lastTickMsRef.current = null;
       if (!cancelled && !player.ended()) {
         setLiveAnnouncement("Paused");
+        const currentTime = player.currentTime() ?? 0;
+        const duration = player.duration() ?? 0;
+        if (videoId && Number.isFinite(currentTime) && currentTime > 0) {
+          onProgressSyncRef.current?.({
+            progressSeconds: Math.floor(currentTime),
+            durationSeconds:
+              Number.isFinite(duration) && duration > 0
+                ? Math.floor(duration)
+                : null,
+            reason: "pause",
+          });
+        }
       }
     });
 
@@ -307,11 +458,62 @@ export default function VideoPlayer({
       if (videoId) {
         clearSavedResumePosition(videoId);
         setResumePromptSeconds(null);
+        const duration = player.duration() ?? 0;
+        onProgressSyncRef.current?.({
+          progressSeconds:
+            Number.isFinite(duration) && duration > 0
+              ? Math.floor(duration)
+              : 0,
+          durationSeconds:
+            Number.isFinite(duration) && duration > 0
+              ? Math.floor(duration)
+              : null,
+          reason: "ended",
+        });
       }
 
       if (autoplayEnabledRef.current && autoplayTargetRef.current) {
         setAutoplayCountdown(AUTOPLAY_COUNTDOWN_SECONDS);
       }
+    });
+
+    player.on("error", () => {
+      if (cancelled) return;
+      const resumeAt = player.currentTime() ?? 0;
+      if (Number.isFinite(resumeAt) && resumeAt > 0) {
+        pendingRestoreTimeRef.current = resumeAt;
+      }
+
+      void (async () => {
+        if (videoId && !urlRefreshAttemptedRef.current) {
+          urlRefreshAttemptedRef.current = true;
+          try {
+            const response = await fetch(`/api/videos/${videoId}/playback`, {
+              cache: "no-store",
+            });
+            const payload = (await response.json().catch(() => null)) as {
+              playbackUrl?: string;
+            } | null;
+
+            if (!cancelled && response.ok && payload?.playbackUrl) {
+              setPlaybackError(null);
+              setRefreshedSrcState({
+                baseSrc: src,
+                refreshedSrc: payload.playbackUrl,
+              });
+              return;
+            }
+          } catch {
+            // Fall through to error display below
+          }
+        }
+
+        if (!cancelled) {
+          setPlaybackError(
+            "Playback failed or the video link expired. Retry to load a fresh link.",
+          );
+        }
+      })();
     });
 
     player.on("timeupdate", () => {
@@ -330,6 +532,16 @@ export default function VideoPlayer({
         const outcome = writeSavedResumePosition(videoId, currentTime, duration);
         if (outcome === "cleared") {
           setResumePromptSeconds(null);
+        }
+        if (Number.isFinite(currentTime) && currentTime > 0) {
+          onProgressSyncRef.current?.({
+            progressSeconds: Math.floor(currentTime),
+            durationSeconds:
+              Number.isFinite(duration) && duration > 0
+                ? Math.floor(duration)
+                : null,
+            reason: "interval",
+          });
         }
       }
 
@@ -368,15 +580,35 @@ export default function VideoPlayer({
       }
     });
 
+    function handlePageHide() {
+      if (cancelled || !videoId) return;
+      if (player.isDisposed()) return;
+      const currentTime = player.currentTime() ?? 0;
+      const duration = player.duration() ?? 0;
+      if (Number.isFinite(currentTime) && currentTime > 0) {
+        onProgressSyncRef.current?.({
+          progressSeconds: Math.floor(currentTime),
+          durationSeconds:
+            Number.isFinite(duration) && duration > 0
+              ? Math.floor(duration)
+              : null,
+          reason: "pagehide",
+        });
+      }
+    }
+
+    window.addEventListener("pagehide", handlePageHide);
+
     return () => {
       cancelled = true;
+      window.removeEventListener("pagehide", handlePageHide);
       playerRef.current = null;
       if (!player.isDisposed()) {
         player.dispose();
       }
       host.replaceChildren();
     };
-  }, [src, title, poster, videoId]);
+  }, [activeSrc, src, title, poster, videoId]);
 
   useEffect(() => {
     if (autoplayCountdown === null) return;
@@ -566,6 +798,38 @@ export default function VideoPlayer({
     }
   }
 
+  function handleSpeedChange(nextRate: PlaybackRate) {
+    setPlaybackRate(nextRate);
+    writeSavedPlaybackRate(nextRate);
+    const player = playerRef.current;
+    if (player && !player.isDisposed()) {
+      player.playbackRate(nextRate);
+    }
+    if (ssrVideoRef.current) {
+      ssrVideoRef.current.playbackRate = nextRate;
+    }
+    setLiveAnnouncement(`Playback speed ${nextRate}x`);
+  }
+
+  async function handleRetryPlayback() {
+    if (retrying) return;
+    setRetrying(true);
+    setPlaybackError(null);
+    urlRefreshAttemptedRef.current = false;
+
+    const refreshed = await attemptRefreshSignedUrl();
+    if (!refreshed) {
+      const player = playerRef.current;
+      if (player && !player.isDisposed()) {
+        player.src({ src: activeSrc, type: "video/mp4" });
+        void player.play();
+      } else if (!videoId) {
+        setPlaybackError("Could not reload video playback.");
+      }
+    }
+    setRetrying(false);
+  }
+
   const stageAspectClass = isAmbientStage
     ? "aspect-square sm:aspect-[5/4] max-h-[70dvh]"
     : "aspect-video";
@@ -581,7 +845,7 @@ export default function VideoPlayer({
 
   return (
     <div
-      className={`relative w-full overflow-hidden rounded-control border border-white/10 bg-black ${stageAspectClass} ${
+      className={`relative w-full overflow-hidden rounded-card border border-white/10 bg-black ${stageAspectClass} ${
         theaterMode ? "lg:max-h-[76vh]" : ""
       }`}
       aria-label={`Video player: ${title}`}
@@ -606,6 +870,91 @@ export default function VideoPlayer({
           />
         ))}
 
+      {/* Top player chrome: Data Saver indicator + Settings popover (speed & autoplay only) */}
+      <div
+        ref={settingsContainerRef}
+        className="pointer-events-none absolute right-3 top-3 z-30 flex items-center gap-2"
+      >
+        {dataSaverOn && (
+          <span className="rounded-pill border border-veyro-gold/40 bg-veyro-popover px-2.5 py-1 text-[11px] font-medium text-veyro-gold">
+            Data Saver on
+          </span>
+        )}
+
+        <div className="relative pointer-events-auto">
+          <button
+            type="button"
+            onClick={() => setSettingsOpen((open) => !open)}
+            aria-label="Playback settings"
+            aria-haspopup="dialog"
+            aria-expanded={settingsOpen}
+            className="inline-flex h-10 w-10 items-center justify-center rounded-pill border border-white/15 bg-veyro-popover/90 text-white transition hover:border-white/30 hover:bg-veyro-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral"
+          >
+            <Settings size={17} aria-hidden="true" />
+          </button>
+
+          {settingsOpen && (
+            <div
+              role="dialog"
+              aria-label="Playback settings"
+              className="absolute right-0 top-12 w-64 rounded-card border border-white/15 bg-veyro-popover p-3.5 shadow-2xl"
+            >
+              <div className="space-y-3">
+                <div>
+                  <p className="text-xs font-semibold text-white">
+                    Playback speed
+                  </p>
+                  <div className="mt-2 grid grid-cols-3 gap-1.5">
+                    {ALLOWED_PLAYBACK_RATES.map((rate) => {
+                      const active = playbackRate === rate;
+                      return (
+                        <button
+                          key={rate}
+                          type="button"
+                          onClick={() => handleSpeedChange(rate)}
+                          aria-pressed={active}
+                          className={`min-h-10 rounded-control border text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral ${
+                            active
+                              ? "border-veyro-coral bg-veyro-coral text-white"
+                              : "border-white/10 bg-veyro-surface text-veyro-secondary hover:text-white"
+                          }`}
+                        >
+                          {rate}x
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {onToggleAutoplay && (
+                  <div className="flex items-center justify-between border-t border-white/[0.08] pt-3">
+                    <span className="text-xs font-semibold text-white">
+                      Autoplay next
+                    </span>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={autoplayEnabled}
+                      aria-label="Autoplay next video"
+                      onClick={() => onToggleAutoplay(!autoplayEnabled)}
+                      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-pill transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral ${
+                        autoplayEnabled ? "bg-veyro-coral" : "bg-veyro-surface"
+                      }`}
+                    >
+                      <span
+                        className={`inline-block h-4 w-4 rounded-pill bg-white transition ${
+                          autoplayEnabled ? "translate-x-6" : "translate-x-1"
+                        }`}
+                      />
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
       {/* Full-stage player host so controls always span the full stage width */}
       <div className="relative z-10 h-full w-full">
         <div
@@ -617,7 +966,7 @@ export default function VideoPlayer({
         {!vjsReady && (
           <video
             ref={ssrVideoRef}
-            src={src}
+            src={activeSrc}
             poster={poster || undefined}
             controls
             playsInline
@@ -628,7 +977,7 @@ export default function VideoPlayer({
           />
         )}
 
-        {!hasStarted && autoplayCountdown === null && (
+        {!hasStarted && autoplayCountdown === null && !playbackError && (
           <button
             type="button"
             onClick={handlePosterPlayClick}
@@ -660,9 +1009,33 @@ export default function VideoPlayer({
           </button>
         )}
 
+        {playbackError && (
+          <div
+            role="alert"
+            className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-3 bg-veyro-bg/95 p-6 text-center"
+          >
+            <AlertTriangle
+              size={28}
+              className="text-veyro-coral"
+              aria-hidden="true"
+            />
+            <p className="max-w-md text-sm font-medium text-white">
+              {playbackError}
+            </p>
+            <Button
+              type="button"
+              onClick={handleRetryPlayback}
+              loading={retrying}
+              className="min-h-10 rounded-pill px-5"
+            >
+              Retry
+            </Button>
+          </div>
+        )}
+
         {/* Resume where you left off prompt (hidden when ?t= is supplied) */}
-        {resumeLabel && autoplayCountdown === null && (
-          <div className="absolute bottom-14 left-3 z-30 flex items-center gap-1 rounded-pill border border-white/15 bg-veyro-popover/95 p-1 shadow-xl backdrop-blur">
+        {resumeLabel && autoplayCountdown === null && !playbackError && (
+          <div className="absolute bottom-14 left-3 z-30 flex items-center gap-1 rounded-pill border border-white/15 bg-veyro-popover p-1 shadow-xl">
             <button
               type="button"
               onClick={handleResumeClick}
@@ -687,7 +1060,7 @@ export default function VideoPlayer({
           <div
             role="dialog"
             aria-label="Up next autoplay countdown"
-            className="absolute inset-0 z-30 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
+            className="absolute inset-0 z-30 flex items-center justify-center bg-black/85 p-4"
           >
             <div className="w-full max-w-sm rounded-card border border-white/15 bg-veyro-surface p-4 text-center shadow-2xl">
               <p className="text-xs font-semibold uppercase tracking-wider text-veyro-gold">

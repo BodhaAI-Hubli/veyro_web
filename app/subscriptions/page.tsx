@@ -18,6 +18,7 @@ import Header from "@/components/layout/Header";
 import MobileBottomNav from "@/components/layout/MobileBottomNav";
 import Sidebar from "@/components/layout/Sidebar";
 import SidebarSubscriptions from "@/components/layout/SidebarSubscriptions";
+import SidebarWatchLaterCount from "@/components/layout/SidebarWatchLaterCount";
 import {
   Avatar,
   EmptyState,
@@ -434,6 +435,11 @@ export default function SubscriptionsPage(props: SubscriptionsPageProps) {
           subscriptionsSlot={
             <Suspense fallback={null}>
               <SidebarSubscriptions />
+            </Suspense>
+          }
+          watchLaterBadgeSlot={
+            <Suspense fallback={null}>
+              <SidebarWatchLaterCount />
             </Suspense>
           }
         />

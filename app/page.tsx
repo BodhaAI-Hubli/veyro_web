@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import Header from "@/components/layout/Header";
 import Sidebar from "@/components/layout/Sidebar";
 import SidebarSubscriptions from "@/components/layout/SidebarSubscriptions";
+import SidebarWatchLaterCount from "@/components/layout/SidebarWatchLaterCount";
 import MobileBottomNav from "@/components/layout/MobileBottomNav";
 import Footer from "@/components/layout/Footer";
 import {
@@ -50,15 +51,21 @@ export default function HomePage({
 
       <div className="flex flex-1">
         <Sidebar
+          defaultCollapsed
           subscriptionsSlot={
             <Suspense fallback={null}>
               <SidebarSubscriptions />
             </Suspense>
           }
+          watchLaterBadgeSlot={
+            <Suspense fallback={null}>
+              <SidebarWatchLaterCount />
+            </Suspense>
+          }
         />
 
         <section className="flex min-w-0 flex-1 flex-col">
-          <div className="mx-auto w-full max-w-container flex-1 px-4 py-5 sm:px-6 lg:px-8">
+          <div className="w-full flex-1 px-4 py-4 sm:px-6">
             <Suspense fallback={<VideoGridSkeleton count={9} />}>
               <HomeFeed searchParams={searchParams} />
             </Suspense>
@@ -115,8 +122,9 @@ async function HomeFeed({
       null)
     : null;
 
-  // Compute day-aligned 30-day cutoff dynamically inside Suspense after reading cookies.
-  const thirtyDaysAgoIso = getThirtyDaysCutoffIso();
+  // Compute day-aligned 30-day cutoff inside a cached helper when needed so
+  // Cache Components and Partial Prefetching never read uncached Date.now().
+  const thirtyDaysAgoIso = district ? await getThirtyDaysCutoffIso() : null;
 
   const [
     latestPage,
@@ -128,7 +136,7 @@ async function HomeFeed({
     getLatestPublicVideos({ page: 1, pageSize: 20 }),
     getPublicShortsShelf(8),
     getViewerSubscriptionSummary(5),
-    district
+    district && thirtyDaysAgoIso
       ? getTrendingInRegionVideos(district.slug, thirtyDaysAgoIso, 12)
       : Promise.resolve(null),
     district || languageLabel

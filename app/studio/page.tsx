@@ -7,7 +7,12 @@ import StudioDefaultRegionCard from "@/components/studio/StudioDefaultRegionCard
 import StudioStorageBar from "@/components/studio/StudioStorageBar";
 import VideoStatusBadge from "@/components/studio/VideoStatusBadge";
 import { EmptyState, ErrorState, Skeleton } from "@/components/ui";
-import { formatLikes, formatUploadDate, formatViews } from "@/features/videos";
+import {
+  formatDislikes,
+  formatLikes,
+  formatUploadDate,
+  formatViews,
+} from "@/features/videos";
 import { getCreatorVideos } from "@/features/videos/service";
 
 export const metadata: Metadata = {
@@ -210,6 +215,8 @@ async function StudioOverviewContent() {
                       <span>{formatViews(video.view_count)}</span>
                       <span>·</span>
                       <span>{formatLikes(video.like_count)}</span>
+                      <span>·</span>
+                      <span>{formatDislikes(video.dislike_count)}</span>
                       <span>·</span>
                       <span>{formatUploadDate(video.created_at)}</span>
                     </div>

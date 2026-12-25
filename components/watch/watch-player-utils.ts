@@ -33,37 +33,56 @@ export function classifyVideoAspectRatio(
 
 import { getVideoChannel, type FeedVideo } from "@/features/videos";
 
-export type RelatedVideosFilter = "all" | "channel" | "language";
+export type RelatedVideosFilter = "all" | "channel" | "region" | "category";
 
 /**
  * Filter already-loaded related videos client-side without extra DB queries.
+ * Always enforces public + ready + non-Short eligibility.
  */
 export function filterRelatedVideos(
   videos: FeedVideo[],
   filter: RelatedVideosFilter,
   context: {
     channelHandle?: string | null;
-    language?: string | null;
+    region?: string | null;
+    category?: string | null;
   },
 ): FeedVideo[] {
+  const eligible = videos
+    .filter(
+      (video) =>
+        !video.is_short &&
+        (!video.visibility || video.visibility === "public") &&
+        (!video.status || video.status === "ready"),
+    )
+    .slice(0, 20);
+
   if (filter === "channel") {
     const targetHandle = context.channelHandle?.trim().toLowerCase();
-    if (!targetHandle) return videos;
-    return videos.filter((video) => {
+    if (!targetHandle) return eligible;
+    return eligible.filter((video) => {
       const ch = getVideoChannel(video);
       return ch?.handle?.trim().toLowerCase() === targetHandle;
     });
   }
 
-  if (filter === "language") {
-    const targetLang = context.language?.trim().toLowerCase();
-    if (!targetLang) return videos;
-    return videos.filter(
-      (video) => video.language?.trim().toLowerCase() === targetLang,
+  if (filter === "region") {
+    const targetRegion = context.region?.trim().toLowerCase();
+    if (!targetRegion) return eligible;
+    return eligible.filter(
+      (video) => video.region?.trim().toLowerCase() === targetRegion,
     );
   }
 
-  return videos;
+  if (filter === "category") {
+    const targetCategory = context.category?.trim().toLowerCase();
+    if (!targetCategory) return eligible;
+    return eligible.filter(
+      (video) => video.category?.trim().toLowerCase() === targetCategory,
+    );
+  }
+
+  return eligible;
 }
 
 export type ShareLinkOutcome =

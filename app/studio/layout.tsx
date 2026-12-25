@@ -3,6 +3,7 @@ import { Suspense, type ReactNode } from "react";
 import Header from "@/components/layout/Header";
 import Sidebar from "@/components/layout/Sidebar";
 import SidebarSubscriptions from "@/components/layout/SidebarSubscriptions";
+import SidebarWatchLaterCount from "@/components/layout/SidebarWatchLaterCount";
 import MobileBottomNav from "@/components/layout/MobileBottomNav";
 import Footer from "@/components/layout/Footer";
 
@@ -16,6 +17,11 @@ export default function StudioLayout({ children }: { children: ReactNode }) {
           subscriptionsSlot={
             <Suspense fallback={null}>
               <SidebarSubscriptions />
+            </Suspense>
+          }
+          watchLaterBadgeSlot={
+            <Suspense fallback={null}>
+              <SidebarWatchLaterCount />
             </Suspense>
           }
         />

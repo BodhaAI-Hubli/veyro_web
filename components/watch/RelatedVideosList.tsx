@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { Play } from "lucide-react";
 import { EmptyState, TimeAgo } from "@/components/ui";
+import { getRegionBySlug } from "@/config/regions";
 import {
   formatDurationBadge,
   formatFixedUtcDate,
@@ -21,7 +22,8 @@ interface RelatedVideosListProps {
   videos: FeedVideo[];
   currentChannelName?: string | null;
   currentChannelHandle?: string | null;
-  currentLanguage?: string | null;
+  currentRegion?: string | null;
+  currentCategory?: string | null;
   autoplayEnabled?: boolean;
   onToggleAutoplay?: (enabled: boolean) => void;
 }
@@ -30,34 +32,39 @@ export default function RelatedVideosList({
   videos,
   currentChannelName,
   currentChannelHandle,
-  currentLanguage,
+  currentRegion,
+  currentCategory,
   autoplayEnabled = false,
   onToggleAutoplay,
 }: RelatedVideosListProps) {
   const [activeFilter, setActiveFilter] = useState<RelatedVideosFilter>("all");
+
+  const currentDistrict = getRegionBySlug(currentRegion);
+  const cleanCategory = currentCategory?.trim() || null;
 
   const channelMatches = currentChannelHandle
     ? filterRelatedVideos(videos, "channel", {
         channelHandle: currentChannelHandle,
       })
     : [];
-  const languageMatches = currentLanguage
-    ? filterRelatedVideos(videos, "language", { language: currentLanguage })
-    : [];
 
   const hasChannelChip = channelMatches.length > 0;
-  const hasLanguageChip = languageMatches.length > 0;
+  const hasRegionChip = Boolean(currentDistrict);
+  const hasCategoryChip = Boolean(cleanCategory);
 
   const effectiveFilter: RelatedVideosFilter =
     activeFilter === "channel" && !hasChannelChip
       ? "all"
-      : activeFilter === "language" && !hasLanguageChip
+      : activeFilter === "region" && !hasRegionChip
         ? "all"
-        : activeFilter;
+        : activeFilter === "category" && !hasCategoryChip
+          ? "all"
+          : activeFilter;
 
   const visibleVideos = filterRelatedVideos(videos, effectiveFilter, {
     channelHandle: currentChannelHandle,
-    language: currentLanguage,
+    region: currentDistrict?.slug ?? null,
+    category: cleanCategory,
   });
 
   return (
@@ -91,70 +98,87 @@ export default function RelatedVideosList({
         )}
       </div>
 
-      {videos.length > 0 && (hasChannelChip || hasLanguageChip) && (
-        <div
-          role="group"
-          aria-label="Filter suggested videos"
-          className="flex items-center gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-        >
-          <button
-            type="button"
-            onClick={() => setActiveFilter("all")}
-            aria-pressed={effectiveFilter === "all"}
-            className={`h-8 shrink-0 rounded-pill px-3 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral ${
-              effectiveFilter === "all"
-                ? "bg-white text-veyro-bg"
-                : "border border-white/10 bg-veyro-surface text-veyro-secondary hover:bg-veyro-surface-alt hover:text-white"
-            }`}
+      {videos.length > 0 &&
+        (hasChannelChip || hasRegionChip || hasCategoryChip) && (
+          <div
+            role="group"
+            aria-label="Filter suggested videos"
+            className="flex items-center gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           >
-            All
-          </button>
-
-          {hasChannelChip && (
             <button
               type="button"
-              onClick={() => setActiveFilter("channel")}
-              aria-pressed={effectiveFilter === "channel"}
-              className={`h-8 max-w-[200px] shrink-0 truncate rounded-pill px-3 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral ${
-                effectiveFilter === "channel"
+              onClick={() => setActiveFilter("all")}
+              aria-pressed={effectiveFilter === "all"}
+              className={`min-h-10 shrink-0 rounded-pill px-3.5 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral ${
+                effectiveFilter === "all"
                   ? "bg-white text-veyro-bg"
                   : "border border-white/10 bg-veyro-surface text-veyro-secondary hover:bg-veyro-surface-alt hover:text-white"
               }`}
             >
-              From {currentChannelName?.trim() || "this channel"}
+              All
             </button>
-          )}
 
-          {hasLanguageChip && currentLanguage && (
-            <button
-              type="button"
-              onClick={() => setActiveFilter("language")}
-              aria-pressed={effectiveFilter === "language"}
-              className={`h-8 shrink-0 rounded-pill px-3 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral ${
-                effectiveFilter === "language"
-                  ? "bg-white text-veyro-bg"
-                  : "border border-white/10 bg-veyro-surface text-veyro-secondary hover:bg-veyro-surface-alt hover:text-white"
-              }`}
-            >
-              {currentLanguage}
-            </button>
-          )}
-        </div>
-      )}
+            {hasChannelChip && (
+              <button
+                type="button"
+                onClick={() => setActiveFilter("channel")}
+                aria-pressed={effectiveFilter === "channel"}
+                className={`min-h-10 max-w-[200px] shrink-0 truncate rounded-pill px-3.5 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral ${
+                  effectiveFilter === "channel"
+                    ? "bg-white text-veyro-bg"
+                    : "border border-white/10 bg-veyro-surface text-veyro-secondary hover:bg-veyro-surface-alt hover:text-white"
+                }`}
+              >
+                From {currentChannelName?.trim() || "Creator"}
+              </button>
+            )}
+
+            {currentDistrict && (
+              <button
+                type="button"
+                onClick={() => setActiveFilter("region")}
+                aria-pressed={effectiveFilter === "region"}
+                className={`min-h-10 shrink-0 rounded-pill px-3.5 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral ${
+                  effectiveFilter === "region"
+                    ? "bg-white text-veyro-bg"
+                    : "border border-white/10 bg-veyro-surface text-veyro-secondary hover:bg-veyro-surface-alt hover:text-white"
+                }`}
+              >
+                More in {currentDistrict.nameEn}
+              </button>
+            )}
+
+            {cleanCategory && (
+              <button
+                type="button"
+                onClick={() => setActiveFilter("category")}
+                aria-pressed={effectiveFilter === "category"}
+                className={`min-h-10 shrink-0 rounded-pill px-3.5 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral ${
+                  effectiveFilter === "category"
+                    ? "bg-white text-veyro-bg"
+                    : "border border-white/10 bg-veyro-surface text-veyro-secondary hover:bg-veyro-surface-alt hover:text-white"
+                }`}
+              >
+                {cleanCategory}
+              </button>
+            )}
+          </div>
+        )}
 
       {visibleVideos.length === 0 ? (
         <EmptyState
-          title="No other videos yet"
-          message="More public videos will appear here as creators publish them."
+          title="No matching videos yet"
+          message={
+            effectiveFilter === "region" && currentDistrict
+              ? `No other videos from ${currentDistrict.nameEn} in Up next yet.`
+              : "More public videos will appear here as creators publish them."
+          }
         />
       ) : (
         <div className="space-y-2.5">
           {visibleVideos.map((video) => {
             const channel = getVideoChannel(video);
             const channelName = channel?.channel_name ?? "VEYRO Creator";
-            const channelHref = channel?.handle
-              ? `/channel/${encodeURIComponent(channel.handle)}`
-              : null;
             const hasPublishedDate = Boolean(
               formatFixedUtcDate(video.created_at),
             );
@@ -175,9 +199,9 @@ export default function RelatedVideosList({
                       src={video.thumbnail_url}
                       alt={`${video.title} thumbnail`}
                       fill
+                      loading="lazy"
                       sizes="176px"
-                      unoptimized
-                      className="object-cover transition duration-300 group-hover:scale-[1.04]"
+                      className="object-cover transition duration-300 group-hover:scale-[1.03] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
                     />
                   ) : (
                     <div className="flex h-full items-center justify-center bg-gradient-to-br from-veyro-surface via-veyro-surface-alt to-veyro-coral/20">
@@ -207,21 +231,9 @@ export default function RelatedVideosList({
                     </h3>
                   </Link>
 
-                  {channelHref ? (
-                    <Link
-                      href={channelHref}
-                      className="mt-1 block truncate text-xs text-veyro-muted hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral"
-                    >
-                      {channelName}
-                    </Link>
-                  ) : (
-                    <p className="mt-1 truncate text-xs text-veyro-muted">
-                      {channelName}
-                    </p>
-                  )}
-
-                  <p className="mt-0.5 text-xs text-veyro-muted">
-                    {formatViews(video.view_count)}
+                  <p className="mt-1 truncate text-xs text-veyro-muted">
+                    <span>{channelName}, </span>
+                    <span>{formatViews(video.view_count)}</span>
                     {hasPublishedDate && (
                       <>
                         {" · "}
