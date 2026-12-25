@@ -125,6 +125,7 @@ async function HomeFeed({
   // Compute day-aligned 30-day cutoff inside a cached helper when needed so
   // Cache Components and Partial Prefetching never read uncached Date.now().
   const thirtyDaysAgoIso = district ? await getThirtyDaysCutoffIso() : null;
+
   const [
     latestPage,
     shortsResult,
