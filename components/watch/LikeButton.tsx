@@ -19,6 +19,7 @@ export interface LikeButtonProps {
     likeCount: number;
   }) => void;
   onLikeStateChange?: (state: { liked: boolean; likeCount: number }) => void;
+  buttonClassName?: string;
 }
 
 export default function LikeButton({
@@ -30,6 +31,7 @@ export default function LikeButton({
   controlledLikeCount,
   onReactionChange,
   onLikeStateChange,
+  buttonClassName,
 }: LikeButtonProps) {
   const router = useRouter();
   const [internalLiked, setInternalLiked] = useState(initialLiked);
@@ -167,7 +169,7 @@ export default function LikeButton({
           liked
             ? "border-veyro-coral/60 bg-veyro-coral/15 text-veyro-coral hover:bg-veyro-coral/20"
             : "border-white/10 bg-veyro-surface text-white hover:border-white/20 hover:bg-veyro-surface-alt"
-        }`}
+        } ${buttonClassName ?? ""}`}
       >
         <ThumbsUp
           size={15}

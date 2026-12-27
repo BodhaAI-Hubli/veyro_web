@@ -40,7 +40,7 @@ describe("components/home/ShortsShelf", () => {
     );
 
     expect(html).toContain(
-      'href="/shorts?v=11111111-1111-4111-8111-111111111111"',
+      'href="/shorts/11111111-1111-4111-8111-111111111111"',
     );
     expect(html).toContain("0:38");
     expect(html).not.toContain("Invalid Short");

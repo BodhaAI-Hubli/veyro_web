@@ -1,4 +1,4 @@
-const OVERLAY_SIDEBAR_PREFIXES = ["/watch/"] as const;
+const OVERLAY_SIDEBAR_PREFIXES = ["/watch/", "/shorts"] as const;
 
 export const APP_DATA_SAVER_STORAGE_KEY = "veyro:data-saver";
 
@@ -27,7 +27,11 @@ export function isOverlaySidebarRoute(
   pathname: string | null | undefined,
 ): boolean {
   if (typeof pathname !== "string") return false;
-  return OVERLAY_SIDEBAR_PREFIXES.some((prefix) => pathname.startsWith(prefix));
+  return OVERLAY_SIDEBAR_PREFIXES.some((prefix) =>
+    prefix.endsWith("/")
+      ? pathname.startsWith(prefix)
+      : pathname === prefix || pathname.startsWith(`${prefix}/`),
+  );
 }
 
 export interface ScrimBlurEnv {

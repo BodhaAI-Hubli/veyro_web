@@ -15,6 +15,7 @@ interface ShareButtonProps {
   title: string;
   path?: string;
   getCurrentTime?: () => number;
+  buttonClassName?: string;
 }
 
 export default function ShareButton({
@@ -22,6 +23,7 @@ export default function ShareButton({
   title,
   path,
   getCurrentTime,
+  buttonClassName,
 }: ShareButtonProps) {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [startAtCurrent, setStartAtCurrent] = useState(false);
@@ -106,7 +108,7 @@ export default function ShareButton({
         aria-label="Share video"
         aria-haspopup="dialog"
         aria-expanded={dialogOpen}
-        className="inline-flex h-10 min-h-10 shrink-0 snap-start items-center gap-2 rounded-pill border border-white/10 bg-veyro-surface px-4 text-xs font-semibold text-white transition hover:border-white/20 hover:bg-veyro-surface-alt active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral"
+        className={`inline-flex h-10 min-h-10 shrink-0 snap-start items-center gap-2 rounded-pill border border-white/10 bg-veyro-surface px-4 text-xs font-semibold text-white transition hover:border-white/20 hover:bg-veyro-surface-alt active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral ${buttonClassName ?? ""}`}
       >
         {justCopied ? (
           <Check size={15} className="text-emerald-400" aria-hidden="true" />

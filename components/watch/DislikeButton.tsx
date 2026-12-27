@@ -15,6 +15,7 @@ export interface DislikeButtonProps {
     reaction: VideoReactionValue;
     likeCount: number;
   }) => void;
+  buttonClassName?: string;
 }
 
 /**
@@ -26,6 +27,7 @@ export default function DislikeButton({
   reaction,
   currentLikeCount,
   onReactionChange,
+  buttonClassName,
 }: DislikeButtonProps) {
   const router = useRouter();
   const [pending, setPending] = useState(false);
@@ -118,7 +120,7 @@ export default function DislikeButton({
           disliked
             ? "border-veyro-gold/60 bg-veyro-gold/15 text-veyro-gold hover:bg-veyro-gold/20"
             : "border-white/10 bg-veyro-surface text-white hover:border-white/20 hover:bg-veyro-surface-alt"
-        }`}
+        } ${buttonClassName ?? ""}`}
       >
         <ThumbsDown
           size={15}

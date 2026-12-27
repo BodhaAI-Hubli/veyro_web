@@ -1,9 +1,9 @@
-import { Skeleton } from "@/components/ui";
+import { ShortsStageSkeleton } from "@/components/shorts/ShortsPageLayout";
 
 export default function ShortsLoading() {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-veyro-bg px-4 py-8">
-      <Skeleton className="h-[78vh] w-full max-w-[420px] rounded-card" />
+    <div className="min-h-[100dvh] bg-veyro-bg pt-16">
+      <ShortsStageSkeleton />
     </div>
   );
 }

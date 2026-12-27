@@ -35,9 +35,15 @@ vi.mock("./service", () => ({
   resolvePublicThumbnailUrl: mockResolveThumbnail,
 }));
 
+vi.mock("next/cache", () => ({
+  cacheLife: vi.fn(),
+  cacheTag: vi.fn(),
+}));
+
 import {
   MAX_SHORTS_PAGE_SIZE,
   clampShortsPageSize,
+  getPublicShortMetadata,
   getPublicShorts,
   getShortPlaybackUrl,
 } from "./shorts";
@@ -108,7 +114,7 @@ describe("features/videos/shorts", () => {
     });
 
     expect(result.status).toBe("ok");
-    expect(result.pageSize).toBe(20);
+    expect(result.pageSize).toBe(10);
     expect(result.shorts).toHaveLength(1);
     expect(result.shorts[0]?.playback_url).toBe(
       "https://b2.example/signed-short.mp4",
@@ -116,6 +122,70 @@ describe("features/videos/shorts", () => {
     expect(eqCalls).toContainEqual(["status", "ready"]);
     expect(eqCalls).toContainEqual(["visibility", "public"]);
     expect(eqCalls).toContainEqual(["is_short", true]);
+  });
+
+  it("prioritizes viewer district on page 1 when region is set and hides private Shorts from metadata", async () => {
+    const generalId = "22222222-2222-4222-8222-222222222222";
+    const localId = "33333333-3333-4333-8333-333333333333";
+
+    const makeRow = (id: string, region: string | null) => ({
+      id,
+      title: `Short ${id}`,
+      status: "ready",
+      visibility: "public",
+      is_short: true,
+      region,
+      duration_seconds: 20,
+      width: 720,
+      height: 1280,
+      profile_id: "p1",
+      channel_id: "c1",
+      storage_key: `videos/p1/${id}`,
+      created_at: "2026-12-19T00:00:00.000Z",
+      view_count: 10,
+      like_count: 2,
+      comment_count: 0,
+      comments_enabled: true,
+      channels: null,
+    });
+
+    const generalChain = {
+      eq: () => generalChain,
+      order: () => generalChain,
+      range: async () => ({
+        data: [makeRow(generalId, "bengaluru-urban"), makeRow(localId, "dharwad")],
+        error: null,
+      }),
+    };
+    const localChain = {
+      eq: () => localChain,
+      order: () => localChain,
+      range: async () => ({
+        data: [makeRow(localId, "dharwad")],
+        error: null,
+      }),
+    };
+
+    mockPublicFrom
+      .mockReturnValueOnce({ select: () => generalChain })
+      .mockReturnValueOnce({ select: () => localChain });
+
+    const result = await getPublicShorts({
+      page: 1,
+      pageSize: 8,
+      region: "dharwad",
+    });
+
+    expect(result.status).toBe("ok");
+    expect(result.shorts.map((s) => s.id)).toEqual([localId, generalId]);
+
+    expect(await getPublicShortMetadata("invalid")).toBeNull();
+    const metaChain = {
+      eq: () => metaChain,
+      maybeSingle: async () => ({ data: null, error: null }),
+    };
+    mockPublicFrom.mockReturnValueOnce({ select: () => metaChain });
+    expect(await getPublicShortMetadata(VALID_ID)).toBeNull();
   });
 
   it("refuses playback refresh URLs for non-existent, private, or invalid IDs", async () => {

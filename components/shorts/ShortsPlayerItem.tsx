@@ -2,29 +2,39 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   Flag,
+  MapPin,
   MessageSquare,
+  MoreVertical,
   Pause,
   Play,
+  RotateCcw,
   Volume2,
   VolumeX,
 } from "lucide-react";
 import SubscribeButton from "@/components/channels/SubscribeButton";
-import { Avatar, Button, Modal, Skeleton } from "@/components/ui";
-import CommentsSection from "@/components/watch/CommentsSection";
+import { Avatar, Button } from "@/components/ui";
+import DislikeButton from "@/components/watch/DislikeButton";
 import LikeButton from "@/components/watch/LikeButton";
 import ReportModal from "@/components/watch/ReportModal";
+import SaveButton from "@/components/watch/SaveButton";
 import ShareButton from "@/components/watch/ShareButton";
+import { getRegionBySlug } from "@/config/regions";
 import type { ListVideoCommentsResult } from "@/features/comments";
 import {
+  formatCompactCount,
   formatViews,
   getVideoChannel,
   type ShortFeedItem,
+  type VideoReactionValue,
 } from "@/features/videos";
+import { ShortCommentsSheet, ShortDescriptionSheet } from "./ShortsSheets";
 import {
+  buildShortPath,
+  computeSeekSeconds,
   computeShortViewThresholdMs,
   getShortPreloadMode,
   shouldAutoplayShort,
@@ -38,13 +48,21 @@ interface ShortsPlayerItemProps {
   isSignedIn: boolean;
   isMuted: boolean;
   dataSaver: boolean;
+  autoAdvance: boolean;
   tabHidden: boolean;
+  drawerOpen: boolean;
   issuedAtMs: number | null;
   onToggleMute: () => void;
+  onToggleAutoAdvance: () => void;
   onRequestUrlRefresh: (videoId: string) => void;
+  onPlaybackFinished: (videoId: string) => void;
+  onPlaybackError: (videoId: string) => void;
+  onOverlayOpenChange: (videoId: string, open: boolean) => void;
 }
 
 const MAX_TICK_STEP_MS = 1_500;
+const RAIL_BUTTON_CLASS =
+  "h-11 min-h-11 min-w-11 justify-center px-3 shadow-md";
 
 export default function ShortsPlayerItem({
   item,
@@ -52,10 +70,16 @@ export default function ShortsPlayerItem({
   isSignedIn,
   isMuted,
   dataSaver,
+  autoAdvance,
   tabHidden,
+  drawerOpen,
   issuedAtMs,
   onToggleMute,
+  onToggleAutoAdvance,
   onRequestUrlRefresh,
+  onPlaybackFinished,
+  onPlaybackError,
+  onOverlayOpenChange,
 }: ShortsPlayerItemProps) {
   const router = useRouter();
   const isActive = role === "current";
@@ -63,21 +87,49 @@ export default function ShortsPlayerItem({
   const allowAutoplay = shouldAutoplayShort({ isActive, dataSaver, tabHidden });
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const moreMenuRef = useRef<HTMLDivElement | null>(null);
   const lastTickMsRef = useRef<number | null>(null);
   const accumulatedMsRef = useRef(0);
   const qualifiedRef = useRef(false);
   const refreshedForErrorRef = useRef(false);
+  const errorReportedRef = useRef(false);
   const viewRequestedRef = useRef(false);
+  const tapFlashTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const wasPlayingBeforeOverlayRef = useRef(false);
+  const isDraggingScrubberRef = useRef(false);
 
   const [isPaused, setIsPaused] = useState(!allowAutoplay);
+  const [hasLoadedFrame, setHasLoadedFrame] = useState(false);
+  const [playbackFailed, setPlaybackFailed] = useState(false);
+  const [tapFlash, setTapFlash] = useState<"play" | "pause" | null>(null);
+  const [durationSec, setDurationSec] = useState(item.duration_seconds ?? 0);
+  const [currentSec, setCurrentSec] = useState(0);
   const [progressPct, setProgressPct] = useState(0);
+
+  const initialReaction: VideoReactionValue =
+    item.viewerReaction !== undefined
+      ? item.viewerReaction
+      : item.likedByViewer
+        ? 1
+        : 0;
+  const [reaction, setReaction] = useState<VideoReactionValue>(initialReaction);
+  const [likeCount, setLikeCount] = useState(
+    Math.max(0, Math.floor(item.like_count ?? 0)),
+  );
+
   const [commentsOpen, setCommentsOpen] = useState(false);
   const [commentsData, setCommentsData] =
     useState<ListVideoCommentsResult | null>(null);
   const [commentsLoading, setCommentsLoading] = useState(false);
   const [commentsError, setCommentsError] = useState<string | null>(null);
+  const [descriptionOpen, setDescriptionOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
   const [urlRefreshCount, setUrlRefreshCount] = useState(0);
+
+  const localOverlayOpen =
+    commentsOpen || descriptionOpen || reportOpen || moreOpen;
+  const effectiveOverlayPause = drawerOpen || commentsOpen || descriptionOpen || reportOpen;
 
   const channel = getVideoChannel(item);
   const channelName = channel?.channel_name ?? "VEYRO Creator";
@@ -85,16 +137,87 @@ export default function ShortsPlayerItem({
   const channelHref = channelHandle
     ? `/channel/${encodeURIComponent(channelHandle)}`
     : null;
+  const district = getRegionBySlug(item.region);
+
+  const triggerTapFlash = useCallback((state: "play" | "pause") => {
+    if (tapFlashTimerRef.current) {
+      clearTimeout(tapFlashTimerRef.current);
+    }
+    setTapFlash(state);
+    tapFlashTimerRef.current = setTimeout(() => {
+      setTapFlash(null);
+    }, 500);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (tapFlashTimerRef.current) {
+        clearTimeout(tapFlashTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isActive) return;
+    onOverlayOpenChange(item.id, localOverlayOpen);
+    return () => {
+      onOverlayOpenChange(item.id, false);
+    };
+  }, [isActive, item.id, localOverlayOpen, onOverlayOpenChange]);
+
+  useEffect(() => {
+    if (!moreOpen) return;
+
+    function handlePointerDown(event: PointerEvent) {
+      const target = event.target;
+      if (
+        target instanceof Node &&
+        moreMenuRef.current &&
+        !moreMenuRef.current.contains(target)
+      ) {
+        setMoreOpen(false);
+      }
+    }
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setMoreOpen(false);
+      }
+    }
+
+    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [moreOpen]);
 
   useEffect(() => {
     refreshedForErrorRef.current = false;
+    errorReportedRef.current = false;
+    queueMicrotask(() => {
+      setPlaybackFailed(false);
+      setHasLoadedFrame(false);
+    });
   }, [item.playback_url]);
+
+  // Report missing initial playback URL immediately on mount/activation
+  useEffect(() => {
+    if (isActive && !item.playback_url && !errorReportedRef.current) {
+      errorReportedRef.current = true;
+      onPlaybackError(item.id);
+    }
+  }, [isActive, item.id, item.playback_url, onPlaybackError]);
 
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
 
-    if (!isActive || tabHidden) {
+    if (!isActive || tabHidden || effectiveOverlayPause) {
+      if (effectiveOverlayPause && !video.paused && !video.ended) {
+        wasPlayingBeforeOverlayRef.current = true;
+      }
       video.pause();
       lastTickMsRef.current = null;
       return;
@@ -104,29 +227,10 @@ export default function ShortsPlayerItem({
       onRequestUrlRefresh(item.id);
     }
 
-    if (allowAutoplay) {
-      void video.play().catch(() => {
-        setIsPaused(true);
-      });
-    } else {
-      video.pause();
-    }
-  }, [
-    isActive,
-    tabHidden,
-    allowAutoplay,
-    issuedAtMs,
-    item.id,
-    item.playback_url,
-    onRequestUrlRefresh,
-  ]);
+    const shouldResumeFromOverlay = wasPlayingBeforeOverlayRef.current;
+    wasPlayingBeforeOverlayRef.current = false;
 
-  function handleTapVideo() {
-    if (!isActive) return;
-    const video = videoRef.current;
-    if (!video) return;
-
-    if (video.paused || video.ended) {
+    if (shouldResumeFromOverlay || allowAutoplay) {
       void video
         .play()
         .then(() => {
@@ -137,27 +241,72 @@ export default function ShortsPlayerItem({
         });
     } else {
       video.pause();
+    }
+  }, [
+    isActive,
+    tabHidden,
+    effectiveOverlayPause,
+    allowAutoplay,
+    issuedAtMs,
+    item.id,
+    item.playback_url,
+    onRequestUrlRefresh,
+  ]);
+
+  function handleTapVideo() {
+    if (!isActive || playbackFailed || !item.playback_url) return;
+    const video = videoRef.current;
+    if (!video) return;
+
+    if (video.paused || video.ended) {
+      void video
+        .play()
+        .then(() => {
+          setIsPaused(false);
+          triggerTapFlash("play");
+        })
+        .catch(() => {
+          setIsPaused(true);
+        });
+    } else {
+      video.pause();
       setIsPaused(true);
+      triggerTapFlash("pause");
     }
   }
 
   function handlePlay() {
     setIsPaused(false);
+    setHasLoadedFrame(true);
     if (!qualifiedRef.current) {
       lastTickMsRef.current = performance.now();
     }
   }
 
-  function handlePauseOrEnd() {
+  function handlePause() {
     setIsPaused(true);
     lastTickMsRef.current = null;
+  }
+
+  function handleEnded() {
+    setIsPaused(true);
+    lastTickMsRef.current = null;
+    if (autoAdvance && isActive) {
+      onPlaybackFinished(item.id);
+    }
   }
 
   function handleTimeUpdate(event: React.SyntheticEvent<HTMLVideoElement>) {
     if (!isActive) return;
     const video = event.currentTarget;
 
-    if (Number.isFinite(video.duration) && video.duration > 0) {
+    if (
+      !isDraggingScrubberRef.current &&
+      Number.isFinite(video.duration) &&
+      video.duration > 0
+    ) {
+      setDurationSec(video.duration);
+      setCurrentSec(video.currentTime);
       setProgressPct(
         Math.max(0, Math.min(100, (video.currentTime / video.duration) * 100)),
       );
@@ -198,15 +347,77 @@ export default function ShortsPlayerItem({
   }
 
   function handleVideoError() {
-    if (!isActive || refreshedForErrorRef.current || urlRefreshCount >= 1) {
+    if (!isActive) return;
+    if (!refreshedForErrorRef.current && urlRefreshCount < 1) {
+      refreshedForErrorRef.current = true;
+      setUrlRefreshCount((c) => c + 1);
+      onRequestUrlRefresh(item.id);
       return;
     }
-    refreshedForErrorRef.current = true;
-    setUrlRefreshCount((c) => c + 1);
+
+    setPlaybackFailed(true);
+    setIsPaused(true);
+    if (!errorReportedRef.current) {
+      errorReportedRef.current = true;
+      onPlaybackError(item.id);
+    }
+  }
+
+  function handleRetryPlayback() {
+    refreshedForErrorRef.current = false;
+    errorReportedRef.current = false;
+    setPlaybackFailed(false);
+    setHasLoadedFrame(false);
+    setUrlRefreshCount(0);
     onRequestUrlRefresh(item.id);
   }
 
-  async function handleOpenComments() {
+  function seekToFraction(clientX: number, rect: DOMRect) {
+    const video = videoRef.current;
+    if (!video || rect.width <= 0) return;
+    const duration =
+      Number.isFinite(video.duration) && video.duration > 0
+        ? video.duration
+        : durationSec;
+    if (duration <= 0) return;
+
+    const fraction = Math.max(
+      0,
+      Math.min(1, (clientX - rect.left) / rect.width),
+    );
+    const nextTime = computeSeekSeconds(fraction, duration);
+    video.currentTime = nextTime;
+    setCurrentSec(nextTime);
+    setProgressPct(fraction * 100);
+  }
+
+  function handleScrubberKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
+    const video = videoRef.current;
+    if (!video) return;
+    const duration =
+      Number.isFinite(video.duration) && video.duration > 0
+        ? video.duration
+        : durationSec;
+    if (duration <= 0) return;
+
+    if (event.key === "ArrowRight") {
+      event.preventDefault();
+      const next = Math.min(duration, video.currentTime + 5);
+      video.currentTime = next;
+      setCurrentSec(next);
+      setProgressPct((next / duration) * 100);
+    } else if (event.key === "ArrowLeft") {
+      event.preventDefault();
+      const next = Math.max(0, video.currentTime - 5);
+      video.currentTime = next;
+      setCurrentSec(next);
+      setProgressPct((next / duration) * 100);
+    }
+  }
+
+  const handleOpenComments = useCallback(async () => {
+    setDescriptionOpen(false);
+    setMoreOpen(false);
     setCommentsOpen(true);
     if (commentsData || commentsLoading) return;
 
@@ -245,15 +456,26 @@ export default function ShortsPlayerItem({
     } finally {
       setCommentsLoading(false);
     }
-  }
+  }, [commentsData, commentsLoading, item.id]);
+
+  const handleCloseComments = useCallback(() => {
+    setCommentsOpen(false);
+  }, []);
+
+  const handleCloseDescription = useCallback(() => {
+    setDescriptionOpen(false);
+  }, []);
 
   function handleReportClick() {
+    setMoreOpen(false);
     if (!isSignedIn) {
       const currentPath =
         typeof window !== "undefined"
           ? `${window.location.pathname}${window.location.search}`
-          : "/shorts";
-      const safeRelative = currentPath.startsWith("/") ? currentPath : "/shorts";
+          : buildShortPath(item.id);
+      const safeRelative = currentPath.startsWith("/")
+        ? currentPath
+        : buildShortPath(item.id);
       router.push(`/sign-in?redirect_url=${encodeURIComponent(safeRelative)}`);
       return;
     }
@@ -267,81 +489,130 @@ export default function ShortsPlayerItem({
         ? "opacity-0 translate-y-6 z-0 pointer-events-none"
         : "opacity-0 -translate-y-6 z-0 pointer-events-none";
 
+  const showDecodingPoster =
+    isActive &&
+    Boolean(item.playback_url) &&
+    !hasLoadedFrame &&
+    !playbackFailed &&
+    !isPaused;
+
   return (
     <div
       data-short-id={item.id}
       data-short-role={role}
       aria-hidden={!isActive}
-      className={`absolute inset-0 flex items-center justify-center transition duration-200 motion-reduce:transition-none ${slotVisibilityClass}`}
+      className={`absolute inset-0 flex items-center justify-center px-0 transition duration-200 motion-reduce:transition-none md:gap-4 md:px-4 ${slotVisibilityClass}`}
     >
-      <div className="relative h-full w-full overflow-hidden bg-black sm:aspect-[9/16] sm:h-full sm:w-auto sm:max-w-full sm:rounded-card sm:border sm:border-white/10 sm:shadow-2xl">
-        {/* Next slot shows poster thumbnail clearly without downloading video bytes */}
-        {!isActive && item.thumbnail_url && (
-          <Image
-            src={item.thumbnail_url}
-            alt=""
-            aria-hidden="true"
-            fill
-            sizes="420px"
-            unoptimized
-            className="object-cover"
-          />
-        )}
+      {/* 9:16 Vertical Stage Card */}
+      <div className="relative h-full w-full overflow-hidden bg-black md:aspect-[9/16] md:h-full md:w-auto md:max-w-[440px] md:rounded-card md:border md:border-white/10 md:shadow-2xl">
+        {/* Poster shown on next slot, Data Saver pause, decoding first frame, or failure */}
+        {item.thumbnail_url &&
+          (!isActive || showDecodingPoster || (dataSaver && isPaused)) && (
+            <Image
+              src={item.thumbnail_url}
+              alt=""
+              aria-hidden="true"
+              fill
+              sizes="(max-width: 767px) 100vw, 440px"
+              unoptimized
+              className="pointer-events-none object-cover"
+            />
+          )}
 
-        {item.playback_url ? (
+        {item.playback_url && !playbackFailed ? (
           <video
             ref={videoRef}
             src={item.playback_url}
             poster={item.thumbnail_url || undefined}
             playsInline
-            loop
+            loop={!autoAdvance}
             muted={isMuted}
             preload={preloadMode}
             onClick={handleTapVideo}
+            onLoadedData={() => setHasLoadedFrame(true)}
+            onCanPlay={() => setHasLoadedFrame(true)}
             onPlay={handlePlay}
-            onPause={handlePauseOrEnd}
-            onEnded={handlePauseOrEnd}
+            onPause={handlePause}
+            onEnded={handleEnded}
             onTimeUpdate={handleTimeUpdate}
             onError={handleVideoError}
             className="h-full w-full cursor-pointer object-contain"
           />
         ) : (
-          <div className="flex h-full w-full items-center justify-center bg-veyro-surface p-6 text-center text-sm text-veyro-muted">
-            Playback unavailable for this Short right now.
+          <div className="relative z-10 flex h-full w-full flex-col items-center justify-center gap-3 bg-veyro-surface/90 p-6 text-center">
+            <p className="text-sm font-semibold text-white">
+              Playback unavailable for this Short right now.
+            </p>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={handleRetryPlayback}
+              className="h-11 min-h-11 gap-2 rounded-pill px-5"
+            >
+              <RotateCcw size={15} aria-hidden="true" />
+              <span>Retry</span>
+            </Button>
           </div>
         )}
 
-        {/* Tap-to-play / pause visual center button when paused */}
-        {isActive && isPaused && item.playback_url && (
+        {/* Decoding first frame loading badge */}
+        {showDecodingPoster && (
+          <div className="pointer-events-none absolute inset-x-0 top-16 z-20 flex justify-center">
+            <span className="rounded-pill border border-white/15 bg-black/75 px-3 py-1 text-[11px] font-medium text-veyro-secondary">
+              Loading Short...
+            </span>
+          </div>
+        )}
+
+        {/* Tap play/pause icon flash */}
+        {isActive && tapFlash && (
+          <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
+            <span className="flex h-14 w-14 items-center justify-center rounded-pill border border-white/20 bg-black/70 text-white shadow-xl">
+              {tapFlash === "play" ? (
+                <Play size={24} fill="currentColor" className="ml-0.5" aria-hidden="true" />
+              ) : (
+                <Pause size={24} aria-hidden="true" />
+              )}
+            </span>
+          </div>
+        )}
+
+        {/* Clear Play button when paused (including Data Saver autoplay block) */}
+        {isActive && isPaused && item.playback_url && !playbackFailed && (
           <button
             type="button"
             onClick={handleTapVideo}
             aria-label={`Play ${item.title}`}
-            className="absolute inset-0 z-10 flex items-center justify-center bg-black/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-veyro-coral"
+            className="absolute inset-0 z-10 flex items-center justify-center bg-black/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-veyro-coral"
           >
-            <span className="flex h-16 w-16 items-center justify-center rounded-pill border border-white/20 bg-veyro-coral/90 text-white shadow-xl">
-              <Play size={26} fill="currentColor" className="ml-0.5" aria-hidden="true" />
+            <span className="flex h-16 w-16 items-center justify-center rounded-pill border border-white/20 bg-veyro-coral/95 text-white shadow-xl">
+              <Play
+                size={26}
+                fill="currentColor"
+                className="ml-0.5"
+                aria-hidden="true"
+              />
             </span>
           </button>
         )}
 
-        {/* Top-left sound & pause status controls */}
+        {/* Top controls: persistent sound toggle & pause/play button */}
         {isActive && (
-          <div className="absolute left-3 right-3 top-3 z-20 flex items-center justify-between gap-2 pointer-events-none">
+          <div className="pointer-events-none absolute left-3 right-3 top-3 z-20 flex items-center justify-between gap-2 pr-28 md:pr-0">
             <button
               type="button"
               onClick={onToggleMute}
               aria-label={isMuted ? "Unmute Short" : "Mute Short"}
-              className="pointer-events-auto inline-flex h-9 items-center gap-1.5 rounded-pill border border-white/15 bg-black/60 px-3 text-xs font-semibold text-white transition hover:bg-black/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral"
+              className="pointer-events-auto inline-flex h-11 min-h-11 items-center gap-1.5 rounded-pill border border-white/15 bg-black/65 px-3.5 text-xs font-semibold text-white transition hover:bg-black/85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral"
             >
               {isMuted ? (
                 <>
-                  <VolumeX size={15} aria-hidden="true" />
+                  <VolumeX size={16} aria-hidden="true" />
                   <span>Muted</span>
                 </>
               ) : (
                 <>
-                  <Volume2 size={15} aria-hidden="true" />
+                  <Volume2 size={16} aria-hidden="true" />
                   <span>Sound on</span>
                 </>
               )}
@@ -351,21 +622,21 @@ export default function ShortsPlayerItem({
               type="button"
               onClick={handleTapVideo}
               aria-label={isPaused ? "Resume Short" : "Pause Short"}
-              className="pointer-events-auto inline-flex h-9 w-9 items-center justify-center rounded-pill border border-white/15 bg-black/60 text-white transition hover:bg-black/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral"
+              className="pointer-events-auto inline-flex h-11 w-11 min-h-11 items-center justify-center rounded-pill border border-white/15 bg-black/65 text-white transition hover:bg-black/85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral"
             >
               {isPaused ? (
-                <Play size={15} fill="currentColor" aria-hidden="true" />
+                <Play size={16} fill="currentColor" aria-hidden="true" />
               ) : (
-                <Pause size={15} aria-hidden="true" />
+                <Pause size={16} aria-hidden="true" />
               )}
             </button>
           </div>
         )}
 
-        {/* Bottom gradient info + actions rail */}
+        {/* Bottom-left metadata overlay */}
         {isActive && (
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex items-end justify-between gap-3 bg-gradient-to-t from-black/90 via-black/45 to-transparent px-4 pb-5 pt-16">
-            <div className="pointer-events-auto min-w-0 flex-1 space-y-2">
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black/90 via-black/50 to-transparent px-4 pb-6 pt-16 pr-20 md:pr-4">
+            <div className="pointer-events-auto min-w-0 space-y-2">
               <div className="flex flex-wrap items-center gap-2">
                 {channelHref ? (
                   <Link
@@ -399,107 +670,223 @@ export default function ShortsPlayerItem({
                 />
               </div>
 
-              <h2 className="line-clamp-2 text-sm font-semibold leading-snug text-white">
-                {item.title}
-              </h2>
-
-              <p className="text-[11px] text-slate-300">
-                {formatViews(item.view_count)}
-              </p>
-            </div>
-
-            {/* Right vertical engagement column */}
-            <div className="pointer-events-auto flex shrink-0 flex-col items-end gap-2.5">
-              <LikeButton
-                videoId={item.id}
-                initialLiked={Boolean(item.likedByViewer)}
-                initialLikeCount={item.like_count ?? 0}
-                isSignedIn={isSignedIn}
-              />
-
               <button
                 type="button"
-                onClick={handleOpenComments}
-                aria-label={`Comments (${item.commentCount ?? 0})`}
-                className="inline-flex h-9 items-center gap-1.5 rounded-pill border border-white/15 bg-veyro-surface/90 px-3.5 text-xs font-semibold text-white transition hover:border-white/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral"
+                onClick={() => setDescriptionOpen(true)}
+                aria-label={`Open description for ${item.title}`}
+                className="block w-full rounded text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral"
               >
-                <MessageSquare size={15} aria-hidden="true" />
-                <span>{item.commentCount ?? 0}</span>
+                <h2 className="line-clamp-2 text-sm font-semibold leading-snug text-white">
+                  {item.title}
+                </h2>
               </button>
 
-              <ShareButton
-                videoId={item.id}
-                title={item.title}
-                path={`/shorts?v=${item.id}`}
-              />
+              <div className="flex flex-wrap items-center gap-2 text-[11px] text-veyro-secondary">
+                <span>{formatViews(item.view_count)}</span>
 
-              {!item.isOwnChannel && (
-                <button
-                  type="button"
-                  onClick={handleReportClick}
-                  aria-label="Report Short"
-                  className="inline-flex h-9 items-center gap-1.5 rounded-pill border border-white/15 bg-veyro-surface/90 px-3.5 text-xs font-semibold text-white transition hover:border-white/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral"
-                >
-                  <Flag size={15} aria-hidden="true" />
-                  <span>Report</span>
-                </button>
-              )}
+                {district && (
+                  <span className="inline-flex items-center gap-1 rounded-pill border border-veyro-gold/40 bg-veyro-gold/15 px-2 py-0.5 font-semibold text-veyro-gold">
+                    <MapPin size={10} aria-hidden="true" />
+                    <span>{district.nameEn}</span>
+                  </span>
+                )}
+
+                {item.category && (
+                  <span className="rounded-pill border border-veyro-gold/30 bg-veyro-gold/10 px-2 py-0.5 font-semibold text-veyro-gold">
+                    {item.category}
+                  </span>
+                )}
+              </div>
             </div>
           </div>
         )}
 
-        {/* Bottom playback progress bar */}
+        {/* Interactive Coral Red playback progress bar */}
         {isActive && (
           <div
-            aria-hidden="true"
-            className="absolute inset-x-0 bottom-0 z-30 h-1 bg-white/20"
+            data-shorts-scrubber="true"
+            role="slider"
+            tabIndex={0}
+            aria-label="Seek video progress"
+            aria-valuemin={0}
+            aria-valuemax={Math.max(1, Math.round(durationSec))}
+            aria-valuenow={Math.round(currentSec)}
+            onKeyDown={handleScrubberKeyDown}
+            onPointerDown={(event) => {
+              event.stopPropagation();
+              isDraggingScrubberRef.current = true;
+              event.currentTarget.setPointerCapture?.(event.pointerId);
+              seekToFraction(
+                event.clientX,
+                event.currentTarget.getBoundingClientRect(),
+              );
+            }}
+            onPointerMove={(event) => {
+              if (!isDraggingScrubberRef.current) return;
+              seekToFraction(
+                event.clientX,
+                event.currentTarget.getBoundingClientRect(),
+              );
+            }}
+            onPointerUp={(event) => {
+              if (!isDraggingScrubberRef.current) return;
+              isDraggingScrubberRef.current = false;
+              seekToFraction(
+                event.clientX,
+                event.currentTarget.getBoundingClientRect(),
+              );
+            }}
+            onPointerCancel={() => {
+              isDraggingScrubberRef.current = false;
+            }}
+            className="group/scrubber absolute inset-x-0 bottom-0 z-30 flex h-6 cursor-pointer touch-none items-end focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral"
           >
-            <div
-              className="h-full bg-veyro-coral transition-[width] duration-150 motion-reduce:transition-none"
-              style={{ width: `${progressPct}%` }}
-            />
+            <div className="h-1 w-full bg-white/25 transition-[height] duration-150 group-hover/scrubber:h-1.5 motion-reduce:transition-none">
+              <div
+                className="h-full bg-veyro-coral transition-[width] duration-100 motion-reduce:transition-none"
+                style={{ width: `${progressPct}%` }}
+              />
+            </div>
           </div>
         )}
       </div>
 
-      {/* Comments sheet modal */}
-      <Modal
-        open={commentsOpen}
-        onClose={() => setCommentsOpen(false)}
-        title="Comments"
-        description={item.title}
-      >
-        <div className="max-h-[65vh] overflow-y-auto pr-1">
-          {commentsLoading ? (
-            <div className="space-y-3 py-4">
-              <Skeleton className="h-14 w-full" />
-              <Skeleton className="h-14 w-full" />
-            </div>
-          ) : commentsError ? (
-            <div className="py-4 text-center text-sm text-veyro-coral">
-              {commentsError}
-              <div className="mt-3">
-                <Button
+      {/* Right Action Rail: docked bottom-right on mobile with safe-area padding, external on desktop (>= 768px) */}
+      {isActive && (
+        <div
+          aria-label="Short actions"
+          className="pointer-events-auto absolute bottom-8 right-2.5 z-20 flex flex-col items-center gap-2.5 pb-[env(safe-area-inset-bottom)] md:static md:mb-3 md:self-end md:pb-0"
+        >
+          <LikeButton
+            videoId={item.id}
+            initialLiked={initialReaction === 1}
+            initialLikeCount={likeCount}
+            isSignedIn={isSignedIn}
+            controlledReaction={reaction}
+            controlledLikeCount={likeCount}
+            onReactionChange={(next) => {
+              setReaction(next.reaction);
+              setLikeCount(next.likeCount);
+            }}
+            buttonClassName={RAIL_BUTTON_CLASS}
+          />
+
+          <DislikeButton
+            videoId={item.id}
+            isSignedIn={isSignedIn}
+            reaction={reaction}
+            currentLikeCount={likeCount}
+            onReactionChange={(next) => {
+              setReaction(next.reaction);
+              setLikeCount(next.likeCount);
+            }}
+            buttonClassName={RAIL_BUTTON_CLASS}
+          />
+
+          <button
+            type="button"
+            onClick={() => void handleOpenComments()}
+            aria-label={`Comments (${formatCompactCount(item.commentCount ?? 0)})`}
+            aria-expanded={commentsOpen}
+            className="inline-flex h-11 min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-pill border border-white/10 bg-veyro-surface px-3 text-xs font-semibold text-white shadow-md transition hover:border-white/25 hover:bg-veyro-surface-alt focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral"
+          >
+            <MessageSquare size={15} aria-hidden="true" />
+            <span>{formatCompactCount(item.commentCount ?? 0)}</span>
+          </button>
+
+          <SaveButton
+            videoId={item.id}
+            initialSaved={Boolean(item.savedByViewer)}
+            isSignedIn={isSignedIn}
+            buttonClassName={RAIL_BUTTON_CLASS}
+          />
+
+          <ShareButton
+            videoId={item.id}
+            title={item.title}
+            path={buildShortPath(item.id)}
+            buttonClassName={RAIL_BUTTON_CLASS}
+          />
+
+          <div ref={moreMenuRef} className="relative">
+            <button
+              type="button"
+              onClick={() => setMoreOpen((open) => !open)}
+              aria-label="More options"
+              aria-haspopup="menu"
+              aria-expanded={moreOpen}
+              className="inline-flex h-11 w-11 min-h-11 min-w-11 items-center justify-center rounded-pill border border-white/10 bg-veyro-surface text-white shadow-md transition hover:border-white/25 hover:bg-veyro-surface-alt focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral"
+            >
+              <MoreVertical size={17} aria-hidden="true" />
+            </button>
+
+            {moreOpen && (
+              <div
+                role="menu"
+                aria-label="Short settings and actions"
+                className="absolute bottom-13 right-0 z-40 w-60 rounded-control border border-white/15 bg-veyro-surface p-1.5 shadow-2xl md:bottom-0 md:left-13 md:right-auto"
+              >
+                <button
                   type="button"
-                  size="sm"
-                  onClick={() => {
-                    setCommentsData(null);
-                    void handleOpenComments();
-                  }}
+                  role="switch"
+                  aria-checked={autoAdvance}
+                  onClick={onToggleAutoAdvance}
+                  className="flex min-h-11 w-full items-center justify-between gap-2 rounded-control px-3 py-2 text-left text-xs font-medium text-white transition hover:bg-white/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral"
                 >
-                  Retry
-                </Button>
+                  <span>Auto-advance when finished</span>
+                  <span
+                    className={`rounded-pill px-2 py-0.5 text-[10px] font-semibold ${
+                      autoAdvance
+                        ? "bg-veyro-coral text-white"
+                        : "bg-veyro-bg text-veyro-muted"
+                    }`}
+                  >
+                    {autoAdvance ? "On" : "Off"}
+                  </span>
+                </button>
+
+                {!item.isOwnChannel && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={handleReportClick}
+                    className="flex min-h-11 w-full items-center gap-2 rounded-control px-3 py-2 text-left text-xs font-medium text-veyro-secondary transition hover:bg-white/5 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral"
+                  >
+                    <Flag size={14} aria-hidden="true" />
+                    <span>Report Short</span>
+                  </button>
+                )}
               </div>
-            </div>
-          ) : commentsData ? (
-            <CommentsSection
-              videoId={item.id}
-              initialData={commentsData}
-              isSignedIn={isSignedIn}
-            />
-          ) : null}
+            )}
+          </div>
         </div>
-      </Modal>
+      )}
+
+      {/* Responsive Comments Sheet (bottom sheet on mobile, right panel on desktop) */}
+      {isActive && (
+        <ShortCommentsSheet
+          open={commentsOpen}
+          onClose={handleCloseComments}
+          item={item}
+          isSignedIn={isSignedIn}
+          commentsLoading={commentsLoading}
+          commentsError={commentsError}
+          commentsData={commentsData}
+          onRetry={() => {
+            setCommentsData(null);
+            void handleOpenComments();
+          }}
+        />
+      )}
+
+      {isActive && (
+        <ShortDescriptionSheet
+          open={descriptionOpen}
+          onClose={handleCloseDescription}
+          item={item}
+          channelName={channelName}
+        />
+      )}
 
       <ReportModal
         open={reportOpen}
