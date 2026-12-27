@@ -62,7 +62,18 @@ describe("Home feed components", () => {
     );
     expect(html).toContain("Trending in Dharwad");
     expect(html).not.toContain(">Live<");
+    expect(html).not.toContain(">Following<");
     expect(html).toContain("h-8 shrink-0 rounded-lg");
+
+    const signedInHtml = renderToStaticMarkup(
+      <CategoryFilter
+        activeCategory="All"
+        onCategoryChange={() => undefined}
+        districtName="Dharwad"
+        isSignedIn
+      />,
+    );
+    expect(signedInHtml).toContain(">Following<");
   });
 
   it("renders duration badge, 3-dot actions menu, and real-region local indicator on VideoCard", () => {

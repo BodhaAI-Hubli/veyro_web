@@ -1,3 +1,5 @@
+import { isEffectiveDataSaverEnabled } from "@/components/layout/data-saver";
+
 export type VideoAspectCategory = "landscape" | "square" | "vertical";
 
 /**
@@ -489,21 +491,16 @@ export function writeSavedResumePosition(
 
 export function getDefaultAutoplayEnabled(env?: {
   saveData?: boolean;
+  appDataSaver?: boolean;
 } | null): boolean {
-  if (env && typeof env.saveData === "boolean") {
-    return !env.saveData;
+  if (env && (typeof env.saveData === "boolean" || typeof env.appDataSaver === "boolean")) {
+    return !isEffectiveDataSaverEnabled({
+      saveData: env.saveData,
+      appDataSaver: env.appDataSaver,
+    });
   }
 
-  if (typeof navigator !== "undefined") {
-    const navWithConnection = navigator as Navigator & {
-      connection?: { saveData?: boolean };
-    };
-    if (navWithConnection.connection?.saveData === true) {
-      return false;
-    }
-  }
-
-  return true;
+  return !isEffectiveDataSaverEnabled();
 }
 
 /**

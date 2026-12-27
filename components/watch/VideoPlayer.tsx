@@ -7,6 +7,11 @@ import type Player from "video.js/dist/types/player";
 import "video.js/dist/video-js.css";
 import { Button } from "@/components/ui";
 import {
+  getServerDataSaverSnapshot,
+  isEffectiveDataSaverEnabled,
+  subscribeDataSaver,
+} from "@/components/layout/data-saver";
+import {
   formatDurationBadge,
   getVideoChannel,
   type FeedVideo,
@@ -68,27 +73,8 @@ function hasValidDimensions(
   );
 }
 
-function subscribeDataSaver(onStoreChange: () => void) {
-  window.addEventListener("veyro:data-saver-change", onStoreChange);
-  return () => {
-    window.removeEventListener("veyro:data-saver-change", onStoreChange);
-  };
-}
-
 function getClientDataSaverSnapshot(): boolean {
-  try {
-    if (window.localStorage.getItem("veyro-data-saver") === "true") {
-      return true;
-    }
-  } catch {
-    // Ignore storage access errors
-  }
-  const nav = navigator as Navigator & { connection?: { saveData?: boolean } };
-  return nav.connection?.saveData === true;
-}
-
-function getServerDataSaverSnapshot(): boolean {
-  return false;
+  return isEffectiveDataSaverEnabled();
 }
 
 export default function VideoPlayer({

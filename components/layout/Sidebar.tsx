@@ -52,7 +52,7 @@ const collapsedRailItems: (NavItem & { shortLabel: string })[] = [
     href: "/subscriptions",
     icon: ListVideo,
   },
-  { label: "You", shortLabel: "You", href: "/profile", icon: CircleUserRound },
+  { label: "You", shortLabel: "You", href: "/you", icon: CircleUserRound },
 ];
 
 const accountItems: NavItem[] = [
@@ -302,7 +302,8 @@ export default function Sidebar({
       setCollapsed((value) => !value);
     }
 
-    function handleMobileToggle() {
+    function handleOverlayToggle() {
+      if (!overlayOnly) return;
       setDrawerOpen((prev) => {
         const next = !prev;
         if (next) {
@@ -326,7 +327,7 @@ export default function Sidebar({
       "veyro:desktop-sidebar-toggle",
       handleDesktopToggle,
     );
-    window.addEventListener("veyro:mobile-drawer-toggle", handleMobileToggle);
+    window.addEventListener("veyro:overlay-drawer-toggle", handleOverlayToggle);
 
     return () => {
       window.removeEventListener(
@@ -334,11 +335,11 @@ export default function Sidebar({
         handleDesktopToggle,
       );
       window.removeEventListener(
-        "veyro:mobile-drawer-toggle",
-        handleMobileToggle,
+        "veyro:overlay-drawer-toggle",
+        handleOverlayToggle,
       );
     };
-  }, []);
+  }, [overlayOnly]);
 
   useEffect(() => {
     if (prevPathnameRef.current !== pathname) {
@@ -357,7 +358,7 @@ export default function Sidebar({
 
   useEffect(() => {
     window.dispatchEvent(
-      new CustomEvent("veyro:mobile-drawer-state", {
+      new CustomEvent("veyro:overlay-drawer-state", {
         detail: { open: drawerOpen },
       }),
     );
@@ -440,9 +441,9 @@ export default function Sidebar({
         </aside>
       )}
 
-      {/* Overlay navigation drawer (below lg on normal routes; all widths on /watch/*) */}
-      {drawerOpen && (
-        <div className={overlayOnly ? "fixed inset-0 z-50" : "fixed inset-0 z-50 lg:hidden"}>
+      {/* Desktop-only overlay drawer for /watch/* routes (no mobile drawer below lg) */}
+      {overlayOnly && drawerOpen && (
+        <div className="fixed inset-0 z-50 hidden lg:block">
           <button
             type="button"
             tabIndex={-1}

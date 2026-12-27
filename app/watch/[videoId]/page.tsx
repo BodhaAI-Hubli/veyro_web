@@ -51,7 +51,7 @@ export async function generateMetadata({
 
 export default function WatchPage({ params, searchParams }: WatchPageProps) {
   return (
-    <main className="flex min-h-screen flex-col bg-veyro-bg pb-20 text-white lg:pb-0">
+    <main className="flex min-h-screen flex-col bg-veyro-bg text-white">
       <Header />
 
       <div className="flex flex-1">

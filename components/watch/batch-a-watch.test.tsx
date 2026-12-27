@@ -126,6 +126,8 @@ describe("Batch A watch UI controls", () => {
     expect(html).toContain("Saved");
     expect(html).toContain('aria-label="Remove dislike"');
     expect(html).toContain("12");
+    expect(html).toContain("sticky top-0");
+    expect(html).toContain("Be the first to comment");
     expect(html.toLowerCase()).not.toContain("dislikes");
   });
 });

@@ -1,7 +1,9 @@
 "use client";
 
 import {
+  useEffect,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
   type ReactNode,
@@ -56,6 +58,8 @@ function getServerFeedModeSnapshot(): HomeFeedMode {
 
 type Props = {
   videos: FeedVideo[];
+  followingVideos?: FeedVideo[];
+  isSignedIn?: boolean;
   latestVideos?: FeedVideo[];
   latestHasMore?: boolean;
   trendingVideos?: FeedVideo[];
@@ -112,6 +116,8 @@ function sortByNewest(videos: readonly FeedVideo[]): FeedVideo[] {
 
 export default function VideoGrid({
   videos,
+  followingVideos = [],
+  isSignedIn = false,
   latestVideos,
   latestHasMore = false,
   trendingVideos = [],
@@ -126,6 +132,40 @@ export default function VideoGrid({
 }: Props) {
   const router = useRouter();
   const [category, setCategory] = useState("All");
+  const [chipBarVisible, setChipBarVisible] = useState(true);
+  const chipBarFocusedRef = useRef(false);
+  const lastScrollYRef = useRef(0);
+  const rafIdRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    function handleScroll() {
+      if (rafIdRef.current !== null) return;
+      rafIdRef.current = window.requestAnimationFrame(() => {
+        rafIdRef.current = null;
+        const currentY = window.scrollY;
+        const delta = currentY - lastScrollYRef.current;
+
+        if (currentY <= 16 || chipBarFocusedRef.current) {
+          setChipBarVisible(true);
+        } else if (delta > 8) {
+          setChipBarVisible(false);
+        } else if (delta < -8) {
+          setChipBarVisible(true);
+        }
+
+        lastScrollYRef.current = currentY;
+      });
+    }
+
+    lastScrollYRef.current = window.scrollY;
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", handleScroll);
+      if (rafIdRef.current !== null) {
+        window.cancelAnimationFrame(rafIdRef.current);
+      }
+    };
+  }, []);
   const feedMode = useSyncExternalStore(
     subscribeFeedMode,
     getClientFeedModeSnapshot,
@@ -196,9 +236,23 @@ export default function VideoGrid({
     [videos],
   );
 
+  const followingList = useMemo(
+    () => filterPublicHomeVideos(followingVideos),
+    [followingVideos],
+  );
+
+  const mobileFeedList = useMemo(
+    () => mergeUniqueVideos(recommendedList, pagedLatest),
+    [pagedLatest, recommendedList],
+  );
+
   const filteredCategoryVideos = useMemo(() => {
     if (category === "All") {
       return [];
+    }
+
+    if (category === "Following") {
+      return followingList;
     }
 
     if (category.startsWith("Trending in ")) {
@@ -225,7 +279,7 @@ export default function VideoGrid({
     });
 
     return feedMode === "latest" ? sortByNewest(matching) : matching;
-  }, [category, feedMode, pagedLatest, recommendedList, trendingList]);
+  }, [category, feedMode, followingList, pagedLatest, recommendedList, trendingList]);
 
   async function handleLoadMoreLatest() {
     if (isLoadingMore || !hasMoreLatest) return;
@@ -290,19 +344,33 @@ export default function VideoGrid({
         <h1 className="sr-only">Discover videos on VEYRO</h1>
       )}
 
-      {/* Sticky chip bar + For You / Latest switch (solid bg, no backdrop-filter) */}
-      <div className="sticky top-16 z-20 -mx-4 mb-5 border-b border-white/[0.06] bg-veyro-bg px-4 py-2.5 sm:-mx-6 sm:px-6">
+      {/* Sticky chip bar (auto-hides on mobile scroll down via transform only; reveals on scroll up/top/focus) */}
+      <div
+        onFocusCapture={() => {
+          chipBarFocusedRef.current = true;
+          setChipBarVisible(true);
+        }}
+        onBlurCapture={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+            chipBarFocusedRef.current = false;
+          }
+        }}
+        className={`sticky top-14 z-20 -mx-4 mb-4 border-b border-white/[0.06] bg-veyro-bg px-4 py-2.5 transition-transform duration-200 motion-reduce:transition-none sm:-mx-6 sm:px-6 lg:top-16 lg:mb-5 lg:translate-y-0 ${
+          chipBarVisible ? "translate-y-0" : "-translate-y-full"
+        }`}
+      >
         <div className="flex flex-wrap items-center justify-between gap-3">
           <CategoryFilter
             activeCategory={category}
             onCategoryChange={setCategory}
             districtName={viewerDistrict?.nameEn ?? null}
+            isSignedIn={isSignedIn}
           />
 
           <div
             role="group"
             aria-label="Feed ordering mode"
-            className="inline-flex min-h-10 shrink-0 items-center rounded-pill border border-white/10 bg-veyro-surface p-0.5 text-xs"
+            className="hidden min-h-10 shrink-0 items-center rounded-pill border border-white/10 bg-veyro-surface p-0.5 text-xs lg:inline-flex"
           >
             <button
               type="button"
@@ -420,85 +488,132 @@ export default function VideoGrid({
           )}
         </section>
       ) : (
-        /* Default sectioned Home layout */
+        /* Default sectioned Home layout: desktop sections (lg+) & single-column mobile feed (< lg) */
         <>
-          {/* (a) Happening in {district} — rendered only when region cookie is set */}
-          {nearYouSlot}
+          <div className="hidden lg:block">
+            {/* (a) Happening in {district} — rendered only on desktop when region cookie is set */}
+            {nearYouSlot}
 
-          {feedMode === "for_you" ? (
-            <>
-              {/* (b) Recommended for you */}
-              <section aria-label="Recommended for you" className="mb-8">
-                <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
-                  <div>
-                    <h2 className="text-lg font-bold text-white sm:text-xl">
-                      Recommended for you
-                    </h2>
-                    <p className="mt-0.5 text-xs text-veyro-muted">
-                      {recommendedSubtitle}
+            {feedMode === "for_you" ? (
+              <>
+                {/* (b) Recommended for you */}
+                <section aria-label="Recommended for you" className="mb-8">
+                  <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+                    <div>
+                      <h2 className="text-lg font-bold text-white sm:text-xl">
+                        Recommended for you
+                      </h2>
+                      <p className="mt-0.5 text-xs text-veyro-muted">
+                        {recommendedSubtitle}
+                      </p>
+                    </div>
+
+                    <p className="text-xs text-veyro-muted">
+                      {recommendedList.length}{" "}
+                      {recommendedList.length === 1 ? "video" : "videos"} shown
                     </p>
                   </div>
 
-                  <p className="text-xs text-veyro-muted">
-                    {recommendedList.length}{" "}
-                    {recommendedList.length === 1 ? "video" : "videos"} shown
-                  </p>
-                </div>
+                  {loadError && recommendedList.length === 0 ? (
+                    <ErrorState
+                      title="Unable to load recommendations"
+                      message="The video feed could not be loaded. Please try again later."
+                    />
+                  ) : recommendedList.length === 0 ? (
+                    <EmptyState
+                      title="No videos available yet"
+                      message="New videos will appear here when creators publish them."
+                    />
+                  ) : (
+                    <div className="grid grid-cols-1 gap-x-4 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
+                      {recommendedList.map((video, index) => (
+                        <VideoCard
+                          key={video.id}
+                          video={video}
+                          priority={!viewerDistrict && index < 3}
+                        />
+                      ))}
+                    </div>
+                  )}
+                </section>
 
-                {loadError && recommendedList.length === 0 ? (
-                  <ErrorState
-                    title="Unable to load recommendations"
-                    message="The video feed could not be loaded. Please try again later."
+                {/* (c) Veyro Shorts */}
+                <ShortsShelf shorts={shorts} />
+
+                {/* (d) Latest grid with 20/page pagination */}
+                <LatestSection
+                  videos={pagedLatest}
+                  hasMore={hasMoreLatest}
+                  isLoadingMore={isLoadingMore}
+                  loadError={loadError}
+                  loadMoreError={loadMoreError}
+                  liveStatus={liveStatus}
+                  onLoadMore={handleLoadMoreLatest}
+                />
+              </>
+            ) : (
+              <>
+                {/* Latest-first mode: Latest right after regional shelf, then Shorts */}
+                <LatestSection
+                  videos={pagedLatest}
+                  hasMore={hasMoreLatest}
+                  isLoadingMore={isLoadingMore}
+                  loadError={loadError}
+                  loadMoreError={loadMoreError}
+                  liveStatus={liveStatus}
+                  onLoadMore={handleLoadMoreLatest}
+                  prioritizeTopRow={!viewerDistrict}
+                />
+
+                <ShortsShelf shorts={shorts} />
+              </>
+            )}
+          </div>
+
+          {/* Mobile single-column edge-to-edge feed (Shorts shelf after card 4, no district section) */}
+          <div className="lg:hidden">
+            {loadError && mobileFeedList.length === 0 ? (
+              <ErrorState
+                title="Unable to load feed"
+                message="The video feed could not be loaded. Please try again later."
+              />
+            ) : mobileFeedList.length === 0 ? (
+              <EmptyState
+                title="No videos available yet"
+                message="New videos will appear here when creators publish them."
+              />
+            ) : (
+              <div className="flex flex-col gap-6">
+                {mobileFeedList.slice(0, 4).map((video, index) => (
+                  <VideoCard
+                    key={`m-${video.id}`}
+                    video={video}
+                    priority={index === 0}
                   />
-                ) : recommendedList.length === 0 ? (
-                  <EmptyState
-                    title="No videos available yet"
-                    message="New videos will appear here when creators publish them."
-                  />
-                ) : (
-                  <div className="grid grid-cols-1 gap-x-4 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
-                    {recommendedList.map((video, index) => (
-                      <VideoCard
-                        key={video.id}
-                        video={video}
-                        priority={!viewerDistrict && index < 3}
-                      />
-                    ))}
+                ))}
+
+                <ShortsShelf shorts={shorts} />
+
+                {mobileFeedList.slice(4).map((video) => (
+                  <VideoCard key={`m-${video.id}`} video={video} />
+                ))}
+
+                {hasMoreLatest && (
+                  <div className="flex justify-center pt-2">
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      onClick={handleLoadMoreLatest}
+                      disabled={isLoadingMore}
+                      className="min-h-11 rounded-pill px-6"
+                    >
+                      {isLoadingMore ? "Loading..." : "Load more"}
+                    </Button>
                   </div>
                 )}
-              </section>
-
-              {/* (c) Veyro Shorts */}
-              <ShortsShelf shorts={shorts} />
-
-              {/* (d) Latest grid with 20/page pagination */}
-              <LatestSection
-                videos={pagedLatest}
-                hasMore={hasMoreLatest}
-                isLoadingMore={isLoadingMore}
-                loadError={loadError}
-                loadMoreError={loadMoreError}
-                liveStatus={liveStatus}
-                onLoadMore={handleLoadMoreLatest}
-              />
-            </>
-          ) : (
-            <>
-              {/* Latest-first mode: Latest right after regional shelf, then Shorts */}
-              <LatestSection
-                videos={pagedLatest}
-                hasMore={hasMoreLatest}
-                isLoadingMore={isLoadingMore}
-                loadError={loadError}
-                loadMoreError={loadMoreError}
-                liveStatus={liveStatus}
-                onLoadMore={handleLoadMoreLatest}
-                prioritizeTopRow={!viewerDistrict}
-              />
-
-              <ShortsShelf shorts={shorts} />
-            </>
-          )}
+              </div>
+            )}
+          </div>
         </>
       )}
     </section>

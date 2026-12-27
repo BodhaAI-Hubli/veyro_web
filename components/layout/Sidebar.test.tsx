@@ -1,9 +1,19 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 
-const { mockUsePathname, mockGetViewerSubscriptionSummary } = vi.hoisted(() => ({
+const { mockUsePathname, mockGetViewerSubscriptionSummary, mockUseUser } = vi.hoisted(() => ({
   mockUsePathname: vi.fn(() => "/"),
   mockGetViewerSubscriptionSummary: vi.fn(),
+  mockUseUser: vi.fn<() => { isLoaded: boolean; isSignedIn: boolean; user: { imageUrl: string | null } | null }>(() => ({
+    isLoaded: true,
+    isSignedIn: true,
+    user: { imageUrl: null },
+  })),
+}));
+
+vi.mock("@clerk/nextjs", () => ({
+  useUser: mockUseUser,
+  useClerk: () => ({ signOut: vi.fn() }),
 }));
 
 vi.mock("@/features/channels/subscriptions", () => ({
@@ -43,6 +53,7 @@ vi.mock("@/components/local/HeaderRegionChip", () => ({
 }));
 
 import Header from "./Header";
+import MobileBottomNav from "./MobileBottomNav";
 import ProfileMenuPanel from "./ProfileMenuPanel";
 import Sidebar from "./Sidebar";
 import SidebarSubscriptions from "./SidebarSubscriptions";
@@ -53,22 +64,32 @@ describe("Overlay Sidebar on /watch/ routes", () => {
     vi.clearAllMocks();
   });
 
-  it("omits desktop sidebar rail and desktop collapse button on /watch/ routes while keeping single overlay hamburger", () => {
+  it("omits desktop sidebar rail on /watch/ routes and keeps lg+ overlay hamburger without district/language controls", () => {
     mockUsePathname.mockReturnValue("/watch/11111111-1111-4111-8111-111111111111");
+    mockUseUser.mockReturnValue({ isLoaded: true, isSignedIn: true, user: { imageUrl: null } });
 
     const sidebarHtml = renderToStaticMarkup(<Sidebar />);
     expect(sidebarHtml).toBe("");
 
     const headerHtml = renderToStaticMarkup(<Header />);
+    expect(headerHtml).toContain("hidden shrink-0 lg:flex");
     expect(headerHtml).toContain('aria-controls="veyro-nav-drawer"');
     expect(headerHtml).toContain('aria-label="Open navigation menu"');
     expect(headerHtml).toContain('aria-expanded="false"');
     expect(headerHtml).not.toContain('aria-label="Collapse sidebar"');
-    expect(headerHtml).toContain("h-header");
+    expect(headerHtml).not.toContain("header-region-chip");
+    expect(headerHtml).not.toContain("Select language");
+    expect(headerHtml).toContain("h-14");
+    expect(headerHtml).toContain("lg:h-header");
   });
 
-  it("keeps collapsible desktop sidebar and responsive header buttons on non-watch routes", () => {
+  it("shows no hamburger below lg, Sign in when signed out, and unread badge only for real counts > 0", async () => {
+    const { default: RealNotificationsMenu } = await vi.importActual<
+      typeof import("./NotificationsMenu")
+    >("./NotificationsMenu");
+
     mockUsePathname.mockReturnValue("/");
+    mockUseUser.mockReturnValue({ isLoaded: true, isSignedIn: false, user: null });
 
     const sidebarHtml = renderToStaticMarkup(<Sidebar />);
     expect(sidebarHtml).toContain("w-sidebar");
@@ -84,10 +105,39 @@ describe("Overlay Sidebar on /watch/ routes", () => {
     expect(collapsedHomeHtml).toContain(">Subscriptions<");
     expect(collapsedHomeHtml).toContain(">You<");
 
-    const headerHtml = renderToStaticMarkup(<Header />);
-    expect(headerHtml).toContain('aria-controls="veyro-nav-drawer"');
-    expect(headerHtml).toContain('aria-label="Collapse sidebar"');
-    expect(headerHtml).toContain("h-header");
+    const signedOutHeader = renderToStaticMarkup(<Header />);
+    expect(signedOutHeader).toContain("hidden shrink-0 lg:flex");
+    expect(signedOutHeader).toContain('aria-label="Collapse sidebar"');
+    expect(signedOutHeader).toContain('href="/sign-in"');
+    expect(signedOutHeader).not.toContain("header-region-chip");
+    expect(signedOutHeader).not.toContain("Select language");
+
+    // Notifications badge only renders for real count > 0
+    expect(renderToStaticMarkup(<RealNotificationsMenu />)).not.toContain(
+      "notifications-unread-badge",
+    );
+    expect(
+      renderToStaticMarkup(<RealNotificationsMenu unreadCount={0} />),
+    ).not.toContain("notifications-unread-badge");
+    expect(
+      renderToStaticMarkup(<RealNotificationsMenu unreadCount={3} />),
+    ).toContain("notifications-unread-badge");
+
+    // Bottom navigation hidden on /watch/ & /shorts, visible on / with 5 real links
+    mockUsePathname.mockReturnValue("/watch/11111111-1111-4111-8111-111111111111");
+    expect(renderToStaticMarkup(<MobileBottomNav />)).toBe("");
+
+    mockUsePathname.mockReturnValue("/shorts");
+    expect(renderToStaticMarkup(<MobileBottomNav />)).toBe("");
+
+    mockUsePathname.mockReturnValue("/");
+    const navHtml = renderToStaticMarkup(<MobileBottomNav />);
+    expect(navHtml).toContain('href="/"');
+    expect(navHtml).toContain('href="/shorts"');
+    expect(navHtml).toContain('href="/local"');
+    expect(navHtml).toContain('href="/you"');
+    expect(navHtml).toContain('aria-label="Create content"');
+    expect(navHtml).toContain('aria-current="page"');
   });
 
   it("includes History, Watch later, and Liked videos links and omits unbuilt items in Sidebar and You menu", () => {

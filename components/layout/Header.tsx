@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useUser } from "@clerk/nextjs";
 import { Menu, Search, X } from "lucide-react";
 import { IconButton } from "@/components/ui";
 import { isOverlaySidebarRoute } from "./nav-utils";
@@ -13,40 +14,15 @@ import MobileSearchBar from "./MobileSearchBar";
 import CreateMenu from "./CreateMenu";
 import NotificationsMenu from "./NotificationsMenu";
 import ProfileMenu from "./ProfileMenu";
-import HeaderRegionChip from "@/components/local/HeaderRegionChip";
-import {
-  DEFAULT_LANGUAGE,
-  LANGUAGE_CHANGE_EVENT,
-  SUPPORTED_LANGUAGES,
-  buildLanguageCookie,
-  parseLanguageCookie,
-} from "./language";
-
-function subscribeLanguage(onStoreChange: () => void) {
-  window.addEventListener(LANGUAGE_CHANGE_EVENT, onStoreChange);
-  return () => window.removeEventListener(LANGUAGE_CHANGE_EVENT, onStoreChange);
-}
-
-function getClientLanguage() {
-  return parseLanguageCookie(document.cookie);
-}
-
-function getServerLanguage() {
-  return DEFAULT_LANGUAGE;
-}
 
 export default function Header() {
   const pathname = usePathname();
   const overlaySidebarOnly = isOverlaySidebarRoute(pathname);
-  const [desktopSidebarCollapsed, setDesktopSidebarCollapsed] = useState(false);
-  const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
-  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
+  const { isLoaded, isSignedIn } = useUser();
 
-  const selectedLanguage = useSyncExternalStore(
-    subscribeLanguage,
-    getClientLanguage,
-    getServerLanguage,
-  );
+  const [desktopSidebarCollapsed, setDesktopSidebarCollapsed] = useState(false);
+  const [overlayDrawerOpen, setOverlayDrawerOpen] = useState(false);
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
 
   useEffect(() => {
     function handleDesktopState(event: Event) {
@@ -56,22 +32,28 @@ export default function Header() {
       }
     }
 
-    function handleMobileState(event: Event) {
+    function handleOverlayDrawerState(event: Event) {
       const detail = (event as CustomEvent<{ open?: boolean }>).detail;
       if (typeof detail?.open === "boolean") {
-        setMobileDrawerOpen(detail.open);
+        setOverlayDrawerOpen(detail.open);
       }
     }
 
     window.addEventListener("veyro:desktop-sidebar-state", handleDesktopState);
-    window.addEventListener("veyro:mobile-drawer-state", handleMobileState);
+    window.addEventListener(
+      "veyro:overlay-drawer-state",
+      handleOverlayDrawerState,
+    );
 
     return () => {
       window.removeEventListener(
         "veyro:desktop-sidebar-state",
         handleDesktopState,
       );
-      window.removeEventListener("veyro:mobile-drawer-state", handleMobileState);
+      window.removeEventListener(
+        "veyro:overlay-drawer-state",
+        handleOverlayDrawerState,
+      );
     };
   }, []);
 
@@ -79,36 +61,33 @@ export default function Header() {
     window.dispatchEvent(new CustomEvent("veyro:desktop-sidebar-toggle"));
   }
 
-  function toggleMobileDrawer() {
-    window.dispatchEvent(new CustomEvent("veyro:mobile-drawer-toggle"));
-  }
-
-  function handleLanguageChange(nextLanguage: string) {
-    document.cookie = buildLanguageCookie(nextLanguage);
-    window.dispatchEvent(new CustomEvent(LANGUAGE_CHANGE_EVENT));
+  function toggleOverlayDrawer() {
+    window.dispatchEvent(new CustomEvent("veyro:overlay-drawer-toggle"));
   }
 
   return (
-    <header className="sticky top-0 z-40 w-full border-b border-white/[0.08] bg-veyro-bg text-white">
-      <div className="grid h-header grid-cols-[minmax(0,1fr)_auto] items-center gap-2 px-3 sm:px-5 lg:grid-cols-[200px_minmax(0,1fr)_auto] lg:gap-4">
-        {/* Logo and navigation drawer / collapse toggles */}
-        <div className="flex min-w-0 items-center gap-2 sm:gap-3">
-          <div className={overlaySidebarOnly ? "shrink-0" : "shrink-0 lg:hidden"}>
-            <IconButton
-              onClick={toggleMobileDrawer}
-              aria-label={
-                mobileDrawerOpen ? "Close navigation menu" : "Open navigation menu"
-              }
-              aria-expanded={mobileDrawerOpen}
-              aria-controls="veyro-nav-drawer"
-              variant="ghost"
-              className="text-white"
-            >
-              <Menu size={23} />
-            </IconButton>
-          </div>
-
-          {!overlaySidebarOnly && (
+    <header className="sticky top-0 z-40 w-full border-b border-white/[0.08] bg-veyro-bg pt-[env(safe-area-inset-top)] text-white">
+      <div className="grid h-14 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 px-3 sm:px-5 lg:h-header lg:grid-cols-[200px_minmax(0,1fr)_auto] lg:gap-4">
+        {/* Logo (desktop-only sidebar / watch overlay toggle; no hamburger below lg) */}
+        <div className="flex min-w-0 items-center gap-3">
+          {overlaySidebarOnly ? (
+            <div className="hidden shrink-0 lg:flex">
+              <IconButton
+                onClick={toggleOverlayDrawer}
+                aria-label={
+                  overlayDrawerOpen
+                    ? "Close navigation menu"
+                    : "Open navigation menu"
+                }
+                aria-expanded={overlayDrawerOpen}
+                aria-controls="veyro-nav-drawer"
+                variant="ghost"
+                className="text-white"
+              >
+                <Menu size={23} />
+              </IconButton>
+            </div>
+          ) : (
             <div className="hidden shrink-0 lg:flex">
               <IconButton
                 onClick={toggleDesktopSidebar}
@@ -135,7 +114,7 @@ export default function Header() {
               width={145}
               height={42}
               preload
-              className="h-auto max-h-10 w-auto max-w-[125px] object-contain sm:max-w-[145px]"
+              className="h-auto max-h-9 w-auto max-w-[120px] object-contain sm:max-w-[140px] lg:max-h-10 lg:max-w-[145px]"
             />
           </Link>
         </div>
@@ -147,64 +126,57 @@ export default function Header() {
 
         {/* Actions */}
         <div className="flex min-w-0 items-center justify-end gap-1 sm:gap-2 lg:gap-3">
-          {/* Mobile & tablet search icon */}
-          <div className="shrink-0 lg:hidden">
-            <IconButton
+          {/* Below lg: Notifications (or compact Sign in when signed out) + Search */}
+          <div className="flex items-center gap-1 lg:hidden">
+            {!isLoaded ? (
+              <span
+                aria-hidden="true"
+                className="h-11 w-11 shrink-0 rounded-pill bg-veyro-surface/60"
+              />
+            ) : isSignedIn ? (
+              <NotificationsMenu />
+            ) : (
+              <Link
+                href="/sign-in"
+                className="inline-flex h-11 min-h-11 shrink-0 items-center justify-center rounded-pill border border-veyro-coral/50 bg-veyro-coral/15 px-3.5 text-xs font-semibold text-white transition hover:bg-veyro-coral/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral"
+              >
+                Sign in
+              </Link>
+            )}
+
+            <button
+              type="button"
               onClick={() => setMobileSearchOpen((value) => !value)}
               aria-label={mobileSearchOpen ? "Close search" : "Open search"}
               aria-expanded={mobileSearchOpen}
-              variant="ghost"
-              className="text-white"
+              className="inline-flex h-11 w-11 min-h-11 min-w-11 shrink-0 items-center justify-center rounded-pill text-white transition hover:bg-veyro-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral"
             >
-              {mobileSearchOpen ? <X size={21} /> : <Search size={21} />}
-            </IconButton>
+              {mobileSearchOpen ? (
+                <X size={21} aria-hidden="true" />
+              ) : (
+                <Search size={21} aria-hidden="true" />
+              )}
+            </button>
           </div>
 
-          {/* Local Karnataka quick chip */}
-          <HeaderRegionChip />
-
-          {/* Borderless desktop language switcher (ಕನ್ನಡ / EN) */}
-          <div className="hidden h-10 shrink-0 items-center gap-1 rounded-pill px-2.5 transition hover:bg-veyro-surface/70 lg:flex">
-            <select
-              aria-label="Select language"
-              value={selectedLanguage}
-              onChange={(event) => handleLanguageChange(event.target.value)}
-              className="h-10 cursor-pointer bg-transparent py-1.5 text-xs font-medium text-veyro-secondary outline-none transition hover:text-white focus-visible:ring-2 focus-visible:ring-veyro-coral"
-            >
-              {SUPPORTED_LANGUAGES.map((language) => (
-                <option
-                  key={language.code}
-                  value={language.code}
-                  className="bg-veyro-surface text-white"
-                >
-                  {language.code === "kn"
-                    ? "ಕನ್ನಡ / EN"
-                    : `${language.nativeLabel} / EN`}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Tablet and desktop create menu */}
-          <div className="hidden shrink-0 md:block">
+          {/* Desktop actions (district pill and language toggle removed at all widths) */}
+          <div className="hidden shrink-0 lg:block">
             <CreateMenu />
           </div>
 
-          {/* Notifications: mobile, tablet, and desktop */}
-          <div className="shrink-0">
+          <div className="hidden shrink-0 lg:block">
             <NotificationsMenu />
           </div>
 
-          {/* Tablet and desktop profile */}
-          <div className="hidden shrink-0 md:block">
+          <div className="hidden shrink-0 lg:block">
             <ProfileMenu />
           </div>
         </div>
       </div>
 
-      {/* Mobile and tablet search row */}
+      {/* Full-width mobile & tablet search overlay */}
       {mobileSearchOpen && (
-        <div className="border-t border-slate-800 px-3 py-3 lg:hidden">
+        <div className="absolute inset-x-0 top-0 z-50 border-b border-white/10 bg-veyro-bg px-3 pb-2.5 pt-[calc(0.5rem+env(safe-area-inset-top))] shadow-xl lg:hidden">
           <MobileSearchBar onClose={() => setMobileSearchOpen(false)} />
         </div>
       )}

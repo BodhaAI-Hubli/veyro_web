@@ -20,7 +20,7 @@ type ShortsPageProps = {
 
 function ShortsSkeleton() {
   return (
-    <div className="flex h-[calc(100dvh-8rem)] items-center justify-center px-4 lg:h-[calc(100dvh-4rem)] lg:py-4">
+    <div className="flex h-[calc(100dvh-3.5rem)] items-center justify-center px-4 lg:h-[calc(100dvh-4rem)] lg:py-4">
       <Skeleton className="h-full w-full max-w-[420px] rounded-card" />
     </div>
   );
@@ -59,7 +59,7 @@ async function ShortsContent({ searchParams }: ShortsPageProps) {
 
 export default function ShortsPage(props: ShortsPageProps) {
   return (
-    <main className="flex min-h-screen flex-col bg-veyro-bg pb-16 text-white lg:pb-0">
+    <main className="flex min-h-[100dvh] flex-col bg-veyro-bg text-white">
       <Header />
 
       <div className="flex flex-1">

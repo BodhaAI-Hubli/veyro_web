@@ -1,6 +1,28 @@
+import {
+  APP_DATA_SAVER_STORAGE_KEY,
+  isBrowserSaveDataEnabled,
+  readStoredDataSaver,
+} from "./data-saver";
+
+export { APP_DATA_SAVER_STORAGE_KEY };
+
 const OVERLAY_SIDEBAR_PREFIXES = ["/watch/"] as const;
 
-export const APP_DATA_SAVER_STORAGE_KEY = "veyro:data-saver";
+/** Determine whether the mobile bottom navigation bar should render on a route. */
+export type MobileBottomNavVisibility = "visible" | "hidden";
+
+export function getMobileBottomNavVisibility(
+  pathname: string | null | undefined,
+): MobileBottomNavVisibility {
+  if (typeof pathname !== "string") return "visible";
+  if (pathname === "/watch" || pathname.startsWith("/watch/")) {
+    return "hidden";
+  }
+  if (pathname === "/shorts" || pathname.startsWith("/shorts/")) {
+    return "hidden";
+  }
+  return "visible";
+}
 
 /** Determine whether a sidebar navigation link should show active styling. */
 export function isSidebarLinkActive(pathname: string, href: string): boolean {
@@ -37,36 +59,18 @@ export interface ScrimBlurEnv {
   prefersReducedTransparency?: boolean;
 }
 
-function readAppDataSaverSetting(): boolean {
-  try {
-    if (typeof window === "undefined") return false;
-    return window.localStorage.getItem(APP_DATA_SAVER_STORAGE_KEY) === "1";
-  } catch {
-    return false;
-  }
-}
-
-/**
- * Enable the subtle 4-6px drawer scrim blur only when CSS backdrop-filter
- * is supported, Data Saver is off, and prefers-reduced-transparency is not set.
- */
 export function shouldUseDrawerScrimBlur(env?: ScrimBlurEnv): boolean {
   const saveData =
     env && typeof env.saveData === "boolean"
       ? env.saveData
-      : typeof navigator !== "undefined" &&
-        (
-          navigator as Navigator & {
-            connection?: { saveData?: boolean };
-          }
-        ).connection?.saveData === true;
+      : isBrowserSaveDataEnabled();
 
   if (saveData) return false;
 
   const appDataSaver =
     env && typeof env.appDataSaver === "boolean"
       ? env.appDataSaver
-      : readAppDataSaverSetting();
+      : readStoredDataSaver();
 
   if (appDataSaver) return false;
 
