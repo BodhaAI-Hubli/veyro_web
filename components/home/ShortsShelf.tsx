@@ -44,7 +44,7 @@ export default function ShortsShelf({ shorts }: { shorts: FeedVideo[] }) {
           return (
             <Link
               key={item.id}
-              href={`/shorts?v=${encodeURIComponent(item.id)}`}
+              href={`/shorts/${encodeURIComponent(item.id)}`}
               aria-label={`Watch Short: ${item.title}`}
               className="group min-w-0 rounded-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral"
             >

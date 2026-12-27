@@ -31,7 +31,7 @@ export default function VideoCard({
   const district = getRegionBySlug(video.region);
   const durationLabel = formatDurationBadge(video.duration_seconds);
   const videoHref = video.is_short
-    ? `/shorts?v=${encodeURIComponent(video.id)}`
+    ? `/shorts/${encodeURIComponent(video.id)}`
     : `/watch/${video.id}`;
 
   return (

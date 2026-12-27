@@ -44,7 +44,7 @@ describe("Local discovery SSR components", () => {
     );
     expect(shortHtml).toContain("Short");
     expect(shortHtml).toContain("Dharwad");
-    expect(shortHtml).toContain("/shorts?v=11111111-1111-4111-8111-111111111111");
+    expect(shortHtml).toContain("/shorts/11111111-1111-4111-8111-111111111111");
   });
 
   it("renders compact choose-district prompt when viewer region is unset", () => {

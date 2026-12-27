@@ -9,12 +9,14 @@ export interface SaveButtonProps {
   videoId: string;
   initialSaved: boolean;
   isSignedIn: boolean;
+  buttonClassName?: string;
 }
 
 export default function SaveButton({
   videoId,
   initialSaved,
   isSignedIn,
+  buttonClassName,
 }: SaveButtonProps) {
   const router = useRouter();
   const [saved, setSaved] = useState(initialSaved);
@@ -88,7 +90,7 @@ export default function SaveButton({
           saved
             ? "border-veyro-coral/60 bg-veyro-coral/15 text-veyro-coral hover:bg-veyro-coral/20"
             : "border-white/10 bg-veyro-surface text-white hover:border-white/20 hover:bg-veyro-surface-alt"
-        }`}
+        } ${buttonClassName ?? ""}`}
       >
         {saved ? (
           <BookmarkCheck size={15} className="text-veyro-coral" aria-hidden="true" />

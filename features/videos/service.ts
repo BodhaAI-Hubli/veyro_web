@@ -1550,4 +1550,8 @@ export {
   setWatchHistoryPaused,
   unsaveVideo,
 } from "./library";
-export { getPublicShorts, getShortPlaybackUrl } from "./shorts";
+export {
+  getPublicShortMetadata,
+  getPublicShorts,
+  getShortPlaybackUrl,
+} from "./shorts";

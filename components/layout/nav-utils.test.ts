@@ -32,7 +32,10 @@ describe("components/layout/nav-utils", () => {
     expect(isOverlaySidebarRoute("/watch/demo")).toBe(true);
     expect(isOverlaySidebarRoute("/")).toBe(false);
     expect(isOverlaySidebarRoute("/local")).toBe(false);
-    expect(isOverlaySidebarRoute("/shorts")).toBe(false);
+    expect(isOverlaySidebarRoute("/shorts")).toBe(true);
+    expect(
+      isOverlaySidebarRoute("/shorts/11111111-1111-4111-8111-111111111111"),
+    ).toBe(true);
     expect(isOverlaySidebarRoute("/studio/videos")).toBe(false);
     expect(isOverlaySidebarRoute(null)).toBe(false);
   });

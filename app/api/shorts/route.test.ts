@@ -20,13 +20,15 @@ describe("GET /api/shorts", () => {
       status: "ok",
       shorts: [],
       page: 2,
-      pageSize: 20,
+      pageSize: 10,
       hasMore: false,
       isSignedIn: false,
     });
 
     const res = await GET(
-      new Request("http://localhost/api/shorts?page=2&limit=50"),
+      new Request(
+        "http://localhost/api/shorts?page=2&limit=50&region=dharwad&exclude=11111111-1111-4111-8111-111111111111",
+      ),
     );
 
     expect(res.status).toBe(200);
@@ -34,6 +36,8 @@ describe("GET /api/shorts", () => {
     expect(mockGetPublicShorts).toHaveBeenCalledWith({
       page: "2",
       pageSize: "50",
+      region: "dharwad",
+      excludeIds: ["11111111-1111-4111-8111-111111111111"],
     });
   });
 });
