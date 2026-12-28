@@ -15,7 +15,7 @@ import { getPublicShorts } from "@/features/videos/service";
 
 export function ShortsStageSkeleton() {
   return (
-    <div className="flex h-[calc(100dvh-8rem)] items-center justify-center gap-4 px-4 lg:h-[calc(100dvh-4rem)] lg:py-4">
+    <div className="flex h-[calc(100dvh-3.5rem)] items-center justify-center gap-4 px-4 lg:h-[calc(100dvh-4rem)] lg:py-4">
       <Skeleton className="h-full w-full max-w-[420px] rounded-card md:aspect-[9/16] md:w-auto" />
       <div className="hidden flex-col gap-3 self-end pb-4 md:flex">
         <Skeleton className="h-11 w-11 rounded-pill" />
@@ -79,7 +79,7 @@ export default function ShortsPageLayout({
   resolveInitialShortId: () => Promise<string | null>;
 }) {
   return (
-    <main className="flex min-h-[100dvh] flex-col bg-veyro-bg pb-16 text-white lg:pb-0">
+    <main className="flex min-h-[100dvh] flex-col bg-veyro-bg text-white">
       <Header />
 
       <div className="flex flex-1">

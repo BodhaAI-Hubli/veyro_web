@@ -1,6 +1,3 @@
-<<<<<<< HEAD
-const OVERLAY_SIDEBAR_PREFIXES = ["/watch/", "/shorts"] as const;
-=======
 import {
   APP_DATA_SAVER_STORAGE_KEY,
   isBrowserSaveDataEnabled,
@@ -9,8 +6,7 @@ import {
 
 export { APP_DATA_SAVER_STORAGE_KEY };
 
-const OVERLAY_SIDEBAR_PREFIXES = ["/watch/"] as const;
->>>>>>> feature/mobile-app-ui
+const OVERLAY_SIDEBAR_PREFIXES = ["/watch/", "/shorts"] as const;
 
 /** Determine whether the mobile bottom navigation bar should render on a route. */
 export type MobileBottomNavVisibility = "visible" | "hidden";
