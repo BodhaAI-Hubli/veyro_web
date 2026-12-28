@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   getDrawerScrimClassName,
+  getMobileBottomNavVisibility,
   handleDrawerKeyDown,
   isOverlaySidebarRoute,
   isSidebarLinkActive,
@@ -38,6 +39,22 @@ describe("components/layout/nav-utils", () => {
     ).toBe(true);
     expect(isOverlaySidebarRoute("/studio/videos")).toBe(false);
     expect(isOverlaySidebarRoute(null)).toBe(false);
+  });
+
+  it("hides mobile bottom navigation on /watch/ and /shorts routes only", () => {
+    expect(
+      getMobileBottomNavVisibility("/watch/11111111-1111-4111-8111-111111111111"),
+    ).toBe("hidden");
+    expect(getMobileBottomNavVisibility("/shorts")).toBe("hidden");
+    expect(
+      getMobileBottomNavVisibility("/shorts/11111111-1111-4111-8111-111111111111"),
+    ).toBe("hidden");
+    expect(getMobileBottomNavVisibility("/")).toBe("visible");
+    expect(getMobileBottomNavVisibility("/local")).toBe("visible");
+    expect(getMobileBottomNavVisibility("/you")).toBe("visible");
+    expect(getMobileBottomNavVisibility("/subscriptions")).toBe("visible");
+    expect(getMobileBottomNavVisibility("/library")).toBe("visible");
+    expect(getMobileBottomNavVisibility("/history")).toBe("visible");
   });
 
   it("disables drawer scrim blur under Data Saver, reduced transparency, or unsupported CSS", () => {

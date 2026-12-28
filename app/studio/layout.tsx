@@ -9,7 +9,7 @@ import Footer from "@/components/layout/Footer";
 
 export default function StudioLayout({ children }: { children: ReactNode }) {
   return (
-    <div className="flex min-h-screen flex-col bg-veyro-bg pb-16 text-white lg:pb-0">
+    <div className="flex min-h-screen flex-col bg-veyro-bg pb-[calc(4rem+env(safe-area-inset-bottom))] text-white lg:pb-0">
       <Header />
 
       <div className="flex flex-1">

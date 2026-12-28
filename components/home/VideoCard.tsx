@@ -39,9 +39,9 @@ export default function VideoCard({
       <Link
         href={videoHref}
         aria-label={`Watch ${video.title}`}
-        className="block rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral"
+        className="block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral lg:rounded-xl"
       >
-        <div className="relative aspect-video overflow-hidden rounded-xl bg-veyro-surface">
+        <div className="relative -mx-4 aspect-video overflow-hidden bg-veyro-surface sm:mx-0 sm:rounded-xl">
           {video.thumbnail_url ? (
             <Image
               src={video.thumbnail_url}
@@ -49,7 +49,7 @@ export default function VideoCard({
               fill
               priority={priority}
               loading={priority ? undefined : "lazy"}
-              sizes="(max-width: 639px) calc(100vw - 32px), (max-width: 1023px) calc(50vw - 32px), 33vw"
+              sizes="(max-width: 639px) 100vw, (max-width: 1023px) calc(50vw - 32px), 33vw"
               className="object-cover transition duration-300 group-hover:scale-[1.03] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
             />
           ) : (

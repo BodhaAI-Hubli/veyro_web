@@ -237,7 +237,7 @@ export default function LocalPage({
   searchParams?: LocalSearchParams;
 }) {
   return (
-    <main className="flex min-h-screen flex-col bg-veyro-bg pb-16 text-white lg:pb-0">
+    <main className="flex min-h-screen flex-col bg-veyro-bg pb-[calc(4rem+env(safe-area-inset-bottom))] text-white lg:pb-0">
       <Header />
 
       <div className="flex flex-1">

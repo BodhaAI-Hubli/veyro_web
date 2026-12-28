@@ -14,34 +14,40 @@ const BASE_CATEGORIES = [
   "Cinematography",
 ] as const;
 
-export function buildHomeCategories(districtName?: string | null): string[] {
+export function buildHomeCategories(
+  districtName?: string | null,
+  options?: { isSignedIn?: boolean },
+): string[] {
+  const chips: string[] = [BASE_CATEGORIES[0]];
+  if (options?.isSignedIn) {
+    chips.push("Following");
+  }
   const cleanDistrict = districtName?.trim();
   if (cleanDistrict) {
-    return [
-      BASE_CATEGORIES[0],
-      `Trending in ${cleanDistrict}`,
-      ...BASE_CATEGORIES.slice(1),
-    ];
+    chips.push(`Trending in ${cleanDistrict}`);
   }
-  return [...BASE_CATEGORIES];
+  chips.push(...BASE_CATEGORIES.slice(1));
+  return chips;
 }
 
 type Props = {
   activeCategory: string;
   onCategoryChange: (category: string) => void;
   districtName?: string | null;
+  isSignedIn?: boolean;
 };
 
 export default function CategoryFilter({
   activeCategory,
   onCategoryChange,
   districtName,
+  isSignedIn = false,
 }: Props) {
   const scrollRef = useRef<HTMLElement | null>(null);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(false);
 
-  const categories = buildHomeCategories(districtName);
+  const categories = buildHomeCategories(districtName, { isSignedIn });
 
   const updateScrollButtons = useCallback(() => {
     const el = scrollRef.current;

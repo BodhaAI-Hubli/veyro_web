@@ -37,7 +37,7 @@ export default function ShortsShelf({ shorts }: { shorts: FeedVideo[] }) {
         </Link>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 min-[400px]:grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
+      <div className="-mx-4 flex gap-3 overflow-x-auto px-4 pb-1 [-ms-overflow-style:none] [scrollbar-width:none] lg:mx-0 lg:grid lg:grid-cols-5 lg:gap-4 lg:overflow-visible lg:px-0 xl:grid-cols-6 [&::-webkit-scrollbar]:hidden">
         {validShorts.map((item) => {
           const durationLabel = formatDurationBadge(item.duration_seconds);
 
@@ -46,7 +46,7 @@ export default function ShortsShelf({ shorts }: { shorts: FeedVideo[] }) {
               key={item.id}
               href={`/shorts/${encodeURIComponent(item.id)}`}
               aria-label={`Watch Short: ${item.title}`}
-              className="group min-w-0 rounded-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral"
+              className="group w-36 shrink-0 rounded-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral lg:w-auto"
             >
               <div className="relative aspect-[9/16] overflow-hidden rounded-card border border-white/[0.07] bg-veyro-surface">
                 {item.thumbnail_url ? (

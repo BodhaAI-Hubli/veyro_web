@@ -3,8 +3,18 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
+<<<<<<< HEAD
 import { ArrowDown, ArrowUp, Clapperboard, Gauge } from "lucide-react";
 import { EmptyState } from "@/components/ui";
+=======
+import { ArrowDown, ArrowLeft, ArrowUp, Clapperboard, Gauge } from "lucide-react";
+import { EmptyState, IconButton } from "@/components/ui";
+import {
+  isEffectiveDataSaverEnabled,
+  subscribeDataSaver,
+  writeDataSaverSetting,
+} from "@/components/layout/data-saver";
+>>>>>>> feature/mobile-app-ui
 import type { ShortFeedItem } from "@/features/videos";
 import ShortsPlayerItem from "./ShortsPlayerItem";
 import {
@@ -14,8 +24,11 @@ import {
   getShortSlotRole,
   getShortsKeyboardAction,
   getVisibleShortIndices,
+<<<<<<< HEAD
   isBrowserDataSaverEnabled,
   mergeUniqueShorts,
+=======
+>>>>>>> feature/mobile-app-ui
 } from "./shorts-utils";
 
 interface ShortsPlayerShellProps {
@@ -54,7 +67,11 @@ export default function ShortsPlayerShell({
   const lastWheelNavMsRef = useRef(0);
   const skipTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+<<<<<<< HEAD
   // Sync client-only prefs and timestamps after mount cleanly for cacheComponents
+=======
+  // Initialize issued timestamps and subscribe to unified Data Saver preference
+>>>>>>> feature/mobile-app-ui
   useEffect(() => {
     const now = Date.now();
     const initialMap: Record<string, number> = {};
@@ -62,6 +79,7 @@ export default function ShortsPlayerShell({
       initialMap[entry.id] = now;
       seenIdsRef.current.add(entry.id);
     }
+<<<<<<< HEAD
 
     const browserDataSaver = isBrowserDataSaverEnabled();
     let savedAutoAdvance = false;
@@ -80,7 +98,14 @@ export default function ShortsPlayerShell({
       if (savedAutoAdvance) {
         setAutoAdvance(true);
       }
+=======
+    const syncDataSaver = () => setDataSaver(isEffectiveDataSaverEnabled());
+    queueMicrotask(() => {
+      setIssuedAtById((prev) => ({ ...initialMap, ...prev }));
+      syncDataSaver();
+>>>>>>> feature/mobile-app-ui
     });
+    return subscribeDataSaver(syncDataSaver);
   }, [initialShorts]);
 
   useEffect(() => {
@@ -360,9 +385,25 @@ export default function ShortsPlayerShell({
         lastWheelNavMsRef.current = now;
         navigateStep(event.deltaY > 0 ? 1 : -1);
       }}
+<<<<<<< HEAD
       className="relative flex h-[calc(100dvh-8rem)] w-full touch-pan-x items-center justify-center overflow-hidden bg-veyro-bg lg:h-[calc(100dvh-4rem)] lg:py-4"
     >
       {/* Desktop ambient backdrop only when Data Saver is off */}
+=======
+      className="relative flex h-[calc(100dvh-3.5rem)] w-full items-center justify-center overflow-hidden bg-veyro-bg lg:h-[calc(100dvh-4rem)] lg:py-4"
+    >
+      {/* Mobile Back control since bottom nav is hidden on /shorts */}
+      <Link
+        href="/"
+        aria-label="Back to home"
+        className="absolute left-3 top-3 z-30 inline-flex h-11 min-h-11 items-center gap-1.5 rounded-pill border border-white/15 bg-black/70 px-3.5 text-xs font-semibold text-white transition hover:bg-black/85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral lg:hidden"
+      >
+        <ArrowLeft size={16} aria-hidden="true" />
+        <span>Back</span>
+      </Link>
+
+      {/* Single subtle desktop ambient backdrop behind the active Short (omitted under Data Saver) */}
+>>>>>>> feature/mobile-app-ui
       {!dataSaver && activeItem?.thumbnail_url && (
         <Image
           src={activeItem.thumbnail_url}
@@ -379,10 +420,14 @@ export default function ShortsPlayerShell({
       <div className="absolute right-3 top-3 z-30 lg:right-6 lg:top-4">
         <button
           type="button"
-          onClick={() => setDataSaver((value) => !value)}
+          onClick={() => writeDataSaverSetting(!dataSaver)}
           aria-pressed={dataSaver}
           aria-label="Toggle Data Saver mode"
+<<<<<<< HEAD
           className={`inline-flex h-11 min-h-11 items-center gap-1.5 rounded-pill border px-3.5 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral ${
+=======
+          className={`inline-flex h-11 min-h-11 items-center gap-1.5 rounded-pill border px-3 text-[11px] font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral ${
+>>>>>>> feature/mobile-app-ui
             dataSaver
               ? "border-veyro-gold/60 bg-veyro-gold/20 text-veyro-gold"
               : "border-white/15 bg-black/65 text-veyro-secondary hover:text-white"

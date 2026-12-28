@@ -23,6 +23,7 @@ import ReportModal from "./ReportModal";
 import SaveButton from "./SaveButton";
 import VideoPlayer from "./VideoPlayer";
 import WatchActionRow from "./WatchActionRow";
+import WatchCommentsSheet from "./WatchCommentsSheet";
 import {
   getDefaultAutoplayEnabled,
   pickAutoplayTarget,
@@ -390,7 +391,15 @@ export default function WatchPlaybackShell({
         tags={video.tags}
       />
 
-      <CommentsSection
+      <div className="hidden lg:block">
+        <CommentsSection
+          videoId={video.id}
+          initialData={initialComments}
+          isSignedIn={isSignedIn}
+        />
+      </div>
+
+      <WatchCommentsSheet
         videoId={video.id}
         initialData={initialComments}
         isSignedIn={isSignedIn}
@@ -439,7 +448,9 @@ export default function WatchPlaybackShell({
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_400px] lg:items-start">
       <div className="@container min-w-0">
-        {playerNode}
+        <div className="sticky top-0 z-30 -mx-4 bg-black sm:-mx-6 lg:static lg:mx-0 lg:bg-transparent">
+          {playerNode}
+        </div>
         {detailsAndCommentsNode}
       </div>
       {relatedNode}

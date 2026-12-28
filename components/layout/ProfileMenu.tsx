@@ -1,9 +1,15 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { SignInButton, useClerk, useUser } from "@clerk/nextjs";
 import { ChevronDown, UserRound } from "lucide-react";
 import { Avatar } from "@/components/ui";
+import {
+  getServerDataSaverSnapshot,
+  readStoredDataSaver,
+  subscribeDataSaver,
+  writeDataSaverSetting,
+} from "./data-saver";
 import ProfileMenuPanel from "./ProfileMenuPanel";
 
 export default function ProfileMenu() {
@@ -13,13 +19,11 @@ export default function ProfileMenu() {
   const [open, setOpen] = useState(false);
   const [confirmSignOut, setConfirmSignOut] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
-  const [dataSaver, setDataSaver] = useState(() => {
-    try {
-      return localStorage.getItem("veyro-data-saver") === "true";
-    } catch {
-      return false;
-    }
-  });
+  const dataSaver = useSyncExternalStore(
+    subscribeDataSaver,
+    () => readStoredDataSaver(),
+    getServerDataSaverSnapshot,
+  );
 
   const menuRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -30,20 +34,6 @@ export default function ProfileMenu() {
     root.classList.remove("light");
     root.style.colorScheme = "dark";
   }, []);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem("veyro-data-saver", String(dataSaver));
-    } catch {
-      // Data Saver remains active for the current session.
-    }
-
-    window.dispatchEvent(
-      new CustomEvent("veyro:data-saver-change", {
-        detail: { enabled: dataSaver },
-      }),
-    );
-  }, [dataSaver]);
 
   useEffect(() => {
     function handlePointerDown(event: PointerEvent) {
@@ -169,7 +159,7 @@ export default function ProfileMenu() {
           onClose={closeMenu}
           onConfirmSignOut={setConfirmSignOut}
           onSignOut={handleSignOut}
-          onToggleDataSaver={() => setDataSaver((value) => !value)}
+          onToggleDataSaver={() => writeDataSaverSetting(!dataSaver)}
         />
       </div>
     </div>
