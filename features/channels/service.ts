@@ -1,5 +1,12 @@
 import { cacheLife, cacheTag, revalidatePath, revalidateTag } from "next/cache";
 import { auth } from "@clerk/nextjs/server";
+import {
+  LAUNCH_CITY,
+  getCreatorCategoryBySlug,
+  getLocalAreaBySlug,
+  normalizeAreaInput,
+  normalizeCategorySlugInput,
+} from "@/config/hubli-dharwad";
 import { normalizeRegionInput } from "@/config/regions";
 import { publicSupabase } from "@/lib/supabase/public";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
@@ -8,7 +15,14 @@ import {
   PUBLIC_VIDEO_FEED_SELECT,
   hydrateFeedRows,
 } from "@/features/videos/service";
-import type { Channel, UpdateChannelRegionResult } from "./types";
+import type {
+  Channel,
+  ChannelDefaults,
+  CreatorDirectoryItem,
+  CreatorsDirectoryResult,
+  UpdateChannelDefaultsResult,
+  UpdateChannelRegionResult,
+} from "./types";
 
 function normalizeChannelHandle(rawHandle: string): string {
   let decoded = rawHandle;
@@ -99,12 +113,19 @@ export {
 } from "./subscriptions";
 
 /**
- * Return the signed-in creator's default channel district (`channels.region`),
- * or null when unauthenticated or unset.
+ * Return the signed-in creator's default region, Hubli-Dharwad area, and
+ * primary category. Gracefully returns null for area/primary_category if the
+ * local-first migration has not yet been applied.
  */
-export async function getMyChannelDefaultRegion(): Promise<string | null> {
+export async function getMyChannelDefaults(): Promise<ChannelDefaults> {
+  const empty: ChannelDefaults = {
+    region: null,
+    area: null,
+    primary_category: null,
+  };
+
   const { userId } = await auth();
-  if (!userId) return null;
+  if (!userId) return empty;
 
   try {
     const supabase = await createServerSupabaseClient();
@@ -115,20 +136,216 @@ export async function getMyChannelDefaultRegion(): Promise<string | null> {
       .maybeSingle();
 
     const profileId = (profile as { id?: string } | null)?.id ?? null;
-    if (!profileId) return null;
+    if (!profileId) return empty;
 
-    const { data: channel } = await supabase
+    const { data: channel, error } = await supabase
       .from("channels")
-      .select("region")
+      .select("region, area, primary_category")
       .eq("profile_id", profileId)
       .maybeSingle();
 
-    const region = (channel as { region?: string | null } | null)?.region ?? null;
-    return normalizeRegionInput(region).ok
-      ? (normalizeRegionInput(region) as { ok: true; region: string | null }).region
-      : null;
+    if (error && error.code === "42703") {
+      const { data: baseChannel } = await supabase
+        .from("channels")
+        .select("region")
+        .eq("profile_id", profileId)
+        .maybeSingle();
+
+      const rawRegion =
+        (baseChannel as { region?: string | null } | null)?.region ?? null;
+      const normalizedRegion = normalizeRegionInput(rawRegion);
+      return {
+        region: normalizedRegion.ok ? normalizedRegion.region : null,
+        area: null,
+        primary_category: null,
+      };
+    }
+
+    const row = channel as {
+      region?: string | null;
+      area?: string | null;
+      primary_category?: string | null;
+    } | null;
+
+    const normalizedRegion = normalizeRegionInput(row?.region ?? null);
+    const normalizedArea = normalizeAreaInput(row?.area ?? null);
+    const normalizedCategory = normalizeCategorySlugInput(
+      row?.primary_category ?? null,
+    );
+
+    return {
+      region: normalizedRegion.ok ? normalizedRegion.region : null,
+      area: normalizedArea.ok ? normalizedArea.area : null,
+      primary_category: normalizedCategory.ok
+        ? normalizedCategory.category
+        : null,
+    };
   } catch {
-    return null;
+    return empty;
+  }
+}
+
+/**
+ * Return the signed-in creator's default channel district (`channels.region`),
+ * or null when unauthenticated or unset.
+ */
+export async function getMyChannelDefaultRegion(): Promise<string | null> {
+  const defaults = await getMyChannelDefaults();
+  return defaults.region;
+}
+
+/**
+ * Update the signed-in creator's editable local channel defaults
+ * (`region`, `area`, `primary_category`). Never writes admin-only fields.
+ */
+export async function updateChannelDefaults(
+  rawInput: unknown,
+): Promise<UpdateChannelDefaultsResult> {
+  if (typeof rawInput !== "object" || rawInput === null || Array.isArray(rawInput)) {
+    return { status: "invalid", message: "Invalid channel defaults payload." };
+  }
+
+  const input = rawInput as {
+    region?: unknown;
+    area?: unknown;
+    primary_category?: unknown;
+  };
+
+  const regionResult =
+    input.region !== undefined
+      ? normalizeRegionInput(input.region)
+      : ({ ok: true, region: LAUNCH_CITY.slug } as const);
+  if (!regionResult.ok) {
+    return { status: "invalid", message: regionResult.message };
+  }
+
+  const areaResult =
+    input.area !== undefined
+      ? normalizeAreaInput(input.area)
+      : ({ ok: true, area: null } as const);
+  if (!areaResult.ok) {
+    return { status: "invalid", message: areaResult.message };
+  }
+
+  const categoryResult =
+    input.primary_category !== undefined
+      ? normalizeCategorySlugInput(input.primary_category)
+      : ({ ok: true, category: null } as const);
+  if (!categoryResult.ok) {
+    return { status: "invalid", message: categoryResult.message };
+  }
+
+  const { userId } = await auth();
+  if (!userId) {
+    return {
+      status: "unauthenticated",
+      message: "Please sign in to update your channel.",
+    };
+  }
+
+  try {
+    const supabase = await createServerSupabaseClient();
+    const { data: profile, error: profileError } = await supabase
+      .from("profiles")
+      .select("id")
+      .eq("clerk_user_id", userId)
+      .maybeSingle();
+
+    const profileId = (profile as { id?: string } | null)?.id ?? null;
+    if (profileError || !profileId) {
+      return {
+        status: "no_channel",
+        message: "Complete onboarding before editing channel settings.",
+      };
+    }
+
+    const { data: channel, error: channelError } = await supabase
+      .from("channels")
+      .select("id, handle, region")
+      .eq("profile_id", profileId)
+      .maybeSingle();
+
+    const typedChannel = channel as {
+      id?: string;
+      handle?: string;
+      region?: string | null;
+    } | null;
+
+    if (channelError || !typedChannel?.id) {
+      return {
+        status: "no_channel",
+        message: "Create a channel before updating channel defaults.",
+      };
+    }
+
+    const updatePayload: {
+      region?: string | null;
+      area?: string | null;
+      primary_category?: string | null;
+    } = {};
+
+    if (input.region !== undefined) {
+      updatePayload.region = regionResult.region;
+    } else if (!typedChannel.region) {
+      updatePayload.region = LAUNCH_CITY.slug;
+    }
+    if (input.area !== undefined) {
+      updatePayload.area = areaResult.area;
+    }
+    if (input.primary_category !== undefined) {
+      updatePayload.primary_category = categoryResult.category;
+    }
+
+    const { error: updateError } = await supabase
+      .from("channels")
+      .update(updatePayload)
+      .eq("id", typedChannel.id)
+      .eq("profile_id", profileId);
+
+    if (updateError) {
+      if (updateError.code === "42703") {
+        return {
+          status: "error",
+          message:
+            "Apply the latest Hubli-Dharwad database migration before saving channel area and category.",
+        };
+      }
+      console.error("[VEYRO] Channel defaults update failed:", updateError.message);
+      return {
+        status: "error",
+        message: "Could not save your channel defaults.",
+      };
+    }
+
+    revalidatePath("/studio");
+    revalidatePath("/studio/upload");
+    revalidatePath("/creators");
+    revalidatePath("/explore");
+    revalidatePath("/local");
+    revalidateTag("public-channels", { expire: 0 });
+    revalidateTag("creators", { expire: 0 });
+    revalidateTag("public-videos", { expire: 0 });
+    if (typedChannel.handle) {
+      revalidatePath(`/channel/${typedChannel.handle}`);
+      revalidateTag(`channel-${typedChannel.handle}`, { expire: 0 });
+    }
+
+    return {
+      status: "ok",
+      channelId: typedChannel.id,
+      region:
+        input.region !== undefined
+          ? regionResult.region
+          : (typedChannel.region ?? LAUNCH_CITY.slug),
+      area: areaResult.area,
+      primary_category: categoryResult.category,
+    };
+  } catch (error) {
+    console.error("[VEYRO] Channel defaults update threw:", error);
+    return {
+      status: "error",
+      message: "Could not save your channel defaults.",
+    };
   }
 }
 
@@ -227,4 +444,180 @@ export async function updateChannelRegion(
       message: "Could not save your channel district.",
     };
   }
+}
+
+interface RawDirectoryChannelRow {
+  id: string;
+  channel_name: string;
+  handle: string;
+  description: string | null;
+  avatar_url: string | null;
+  subscriber_count: number | null;
+  area?: string | null;
+  primary_category?: string | null;
+  is_verified_local?: boolean | null;
+  is_featured?: boolean | null;
+  featured_note?: string | null;
+}
+
+const CREATORS_BASE_SELECT =
+  "id, channel_name, handle, description, avatar_url, subscriber_count";
+
+const CREATORS_FULL_SELECT =
+  `${CREATORS_BASE_SELECT}, area, primary_category, is_verified_local, is_featured, featured_note`;
+
+async function countReadyPublicVideosByChannel(
+  channelIds: string[],
+): Promise<Map<string, number>> {
+  const counts = new Map<string, number>();
+  if (channelIds.length === 0) return counts;
+
+  const { data, error } = await publicSupabase
+    .from("videos")
+    .select("channel_id")
+    .eq("status", "ready")
+    .eq("visibility", "public")
+    .in("channel_id", channelIds);
+
+  if (error || !data) return counts;
+
+  for (const row of data as Array<{ channel_id: string | null }>) {
+    if (!row.channel_id) continue;
+    counts.set(row.channel_id, (counts.get(row.channel_id) ?? 0) + 1);
+  }
+  return counts;
+}
+
+function toCreatorDirectoryItem(
+  row: RawDirectoryChannelRow,
+  videoCounts: Map<string, number>,
+  curationAvailable: boolean,
+): CreatorDirectoryItem {
+  const isFeatured = curationAvailable && row.is_featured === true;
+  const featuredNote =
+    isFeatured && typeof row.featured_note === "string" && row.featured_note.trim()
+      ? row.featured_note.trim()
+      : null;
+
+  return {
+    id: row.id,
+    channel_name: row.channel_name,
+    handle: row.handle,
+    description: row.description ?? null,
+    avatar_url: row.avatar_url ?? null,
+    subscriber_count:
+      typeof row.subscriber_count === "number" &&
+      Number.isFinite(row.subscriber_count)
+        ? Math.max(0, Math.floor(row.subscriber_count))
+        : 0,
+    area: curationAvailable ? (row.area ?? null) : null,
+    primary_category: curationAvailable ? (row.primary_category ?? null) : null,
+    is_verified_local: curationAvailable && row.is_verified_local === true,
+    is_featured: isFeatured,
+    featured_note: featuredNote,
+    readyVideoCount: videoCounts.get(row.id) ?? 0,
+  };
+}
+
+/**
+ * Fetch the public Hubli-Dharwad creators directory (`/creators`), optionally
+ * filtered by area and/or primary category slug.
+ *
+ * Gracefully falls back on Postgres `42703` if the local-first migration has
+ * not yet been applied, leaving all verification/featured flags strictly `false`.
+ */
+export async function getCreatorsDirectory(options?: {
+  areaSlug?: string | null;
+  categorySlug?: string | null;
+}): Promise<CreatorsDirectoryResult> {
+  "use cache";
+  cacheLife("minutes");
+  cacheTag("public-channels", "creators");
+
+  const area = getLocalAreaBySlug(options?.areaSlug);
+  const category = getCreatorCategoryBySlug(options?.categorySlug);
+
+  let query = publicSupabase
+    .from("channels")
+    .select(CREATORS_FULL_SELECT)
+    .order("is_featured", { ascending: false })
+    .order("subscriber_count", { ascending: false })
+    .order("channel_name", { ascending: true })
+    .limit(60);
+
+  if (area) {
+    query = query.eq("area", area.slug);
+  }
+  if (category) {
+    query = query.eq("primary_category", category.slug);
+  }
+
+  const { data, error } = await query;
+
+  if (error) {
+    if (error.code === "42703") {
+      if (area || category) {
+        return {
+          creators: [],
+          featured: [],
+          loadError: false,
+          curationUnavailable: true,
+        };
+      }
+
+      const fallback = await publicSupabase
+        .from("channels")
+        .select(CREATORS_BASE_SELECT)
+        .order("subscriber_count", { ascending: false })
+        .order("channel_name", { ascending: true })
+        .limit(60);
+
+      if (fallback.error) {
+        console.error(
+          "[VEYRO] Creators directory fallback query failed:",
+          fallback.error.message,
+        );
+        return {
+          creators: [],
+          featured: [],
+          loadError: true,
+          curationUnavailable: true,
+        };
+      }
+
+      const rows = (fallback.data ?? []) as RawDirectoryChannelRow[];
+      const counts = await countReadyPublicVideosByChannel(rows.map((r) => r.id));
+      const creators = rows.map((row) =>
+        toCreatorDirectoryItem(row, counts, false),
+      );
+
+      return {
+        creators,
+        featured: [],
+        loadError: false,
+        curationUnavailable: true,
+      };
+    }
+
+    console.error("[VEYRO] Creators directory query failed:", error.message);
+    return {
+      creators: [],
+      featured: [],
+      loadError: true,
+      curationUnavailable: false,
+    };
+  }
+
+  const rows = (data ?? []) as RawDirectoryChannelRow[];
+  const counts = await countReadyPublicVideosByChannel(rows.map((r) => r.id));
+  const creators = rows.map((row) => toCreatorDirectoryItem(row, counts, true));
+  const featured =
+    !area && !category ? creators.filter((item) => item.is_featured) : [];
+
+  return {
+    creators,
+    featured,
+    loadError: false,
+    curationUnavailable: false,
+  };
 }

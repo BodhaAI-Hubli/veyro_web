@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation";
 import { useUser } from "@clerk/nextjs";
 import {
   Home,
-  MapPin,
+  Compass,
   Clapperboard,
   Plus,
   CircleUserRound,
@@ -24,7 +24,7 @@ const navItems = [
   { label: "Home", href: "/", icon: Home },
   { label: "Shorts", href: "/shorts", icon: Clapperboard },
   { label: "Create", href: "#create", icon: Plus },
-  { label: "Local", href: "/local", icon: MapPin },
+  { label: "Explore", href: "/explore", icon: Compass },
   { label: "You", href: "/you", icon: CircleUserRound },
 ] as const;
 

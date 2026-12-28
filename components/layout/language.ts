@@ -8,17 +8,31 @@ export interface LanguageOption {
   nativeLabel: string;
 }
 
-export const SUPPORTED_LANGUAGES: readonly LanguageOption[] = [
+/**
+ * Full translation/cookie language registry preserved for existing cookies,
+ * stored video metadata, and future multi-region expansion.
+ */
+export const ALL_LANGUAGES: readonly LanguageOption[] = [
   { code: "kn", label: "Kannada", nativeLabel: "ಕನ್ನಡ" },
-  { code: "hi", label: "Hindi", nativeLabel: "हिन्दी" },
   { code: "en", label: "English", nativeLabel: "English" },
+  { code: "hi", label: "Hindi", nativeLabel: "हिन्दी" },
   { code: "te", label: "Telugu", nativeLabel: "తెలుగు" },
   { code: "ta", label: "Tamil", nativeLabel: "தமிழ்" },
   { code: "mr", label: "Marathi", nativeLabel: "मराठी" },
 ] as const;
 
+/**
+ * Languages shown in viewer & creator toggles for the Hubli-Dharwad launch,
+ * ordered Kannada first, English second, Hindi third.
+ */
+export const SUPPORTED_LANGUAGES: readonly LanguageOption[] = [
+  { code: "kn", label: "Kannada", nativeLabel: "ಕನ್ನಡ" },
+  { code: "en", label: "English", nativeLabel: "English" },
+  { code: "hi", label: "Hindi", nativeLabel: "हिन्दी" },
+] as const;
+
 export function isSupportedLanguage(value: string): boolean {
-  return SUPPORTED_LANGUAGES.some((item) => item.code === value);
+  return ALL_LANGUAGES.some((item) => item.code === value);
 }
 
 export function parseLanguageCookie(

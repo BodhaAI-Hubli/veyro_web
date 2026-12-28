@@ -34,16 +34,25 @@ const sampleVideo: FeedVideo = {
 };
 
 describe("Local discovery SSR components", () => {
-  it("renders district badge and Short badge/link on VideoCard when is_short is true", () => {
-    const html = renderToStaticMarkup(<VideoCard video={sampleVideo} />);
-    expect(html).toContain("Chikkamagaluru");
+  it("renders specific area indicator and Short badge/link on VideoCard in single-city mode", () => {
+    const html = renderToStaticMarkup(
+      <VideoCard video={{ ...sampleVideo, area: "vidyanagar" }} />,
+    );
+    expect(html).toContain("Vidyanagar");
     expect(html).toContain("Kannada");
 
     const shortHtml = renderToStaticMarkup(
-      <VideoCard video={{ ...sampleVideo, is_short: true, region: "dharwad" }} />,
+      <VideoCard
+        video={{
+          ...sampleVideo,
+          is_short: true,
+          region: "dharwad",
+          area: "keshwapur",
+        }}
+      />,
     );
     expect(shortHtml).toContain("Short");
-    expect(shortHtml).toContain("Dharwad");
+    expect(shortHtml).toContain("Keshwapur");
     expect(shortHtml).toContain("/shorts/11111111-1111-4111-8111-111111111111");
   });
 

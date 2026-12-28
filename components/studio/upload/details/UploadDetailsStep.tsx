@@ -1,11 +1,13 @@
 "use client";
 
+import { LAUNCH_CITY } from "@/config/hubli-dharwad";
 import type { UploadDraft } from "../types";
 
 import VideoTitleInput from "./VideoTitleInput";
 import VideoDescriptionInput from "./VideoDescriptionInput";
 import VideoCategorySelect from "./VideoCategorySelect";
 import VideoLanguageSelect from "./VideoLanguageSelect";
+import VideoAreaSelect from "./VideoAreaSelect";
 import VideoRegionSelect from "./VideoRegionSelect";
 import VideoAudienceSelect from "./VideoAudienceSelect";
 import VideoTagsInput from "./VideoTagsInput";
@@ -73,11 +75,18 @@ export default function UploadDetailsStep({
           />
         </div>
 
-        {/* Karnataka district */}
-        <VideoRegionSelect
-          value={draft.region}
-          onChange={(value) => updateDraft("region", value)}
-        />
+        {/* Hubli-Dharwad area (or Karnataka district in multi-district mode) */}
+        {LAUNCH_CITY.multiDistrictEnabled ? (
+          <VideoRegionSelect
+            value={draft.region}
+            onChange={(value) => updateDraft("region", value)}
+          />
+        ) : (
+          <VideoAreaSelect
+            value={draft.area}
+            onChange={(value) => updateDraft("area", value)}
+          />
+        )}
 
         {/* Audience */}
         <VideoAudienceSelect

@@ -28,6 +28,7 @@ import {
   parseRegionCookie,
 } from "@/components/local/region-cookie";
 import { Button } from "@/components/ui";
+import { LAUNCH_CITY } from "@/config/hubli-dharwad";
 import { getRegionBySlug } from "@/config/regions";
 
 function subscribeLanguage(onStoreChange: () => void) {
@@ -157,8 +158,8 @@ export function YouPreferencesSection({
         </button>
       </div>
 
-      {/* District link (only rendered when a district is selected) */}
-      {showDistrict && district && (
+      {/* District link (only rendered in multi-district mode when a district is selected) */}
+      {LAUNCH_CITY.multiDistrictEnabled && showDistrict && district && (
         <Link
           href={`/local?region=${encodeURIComponent(district.slug)}`}
           className="flex min-h-14 items-center gap-3 px-4 py-2.5 transition hover:bg-white/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-veyro-coral"

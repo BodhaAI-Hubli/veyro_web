@@ -22,6 +22,7 @@ import LikeButton from "@/components/watch/LikeButton";
 import ReportModal from "@/components/watch/ReportModal";
 import SaveButton from "@/components/watch/SaveButton";
 import ShareButton from "@/components/watch/ShareButton";
+import { LAUNCH_CITY, getLocalAreaBySlug } from "@/config/hubli-dharwad";
 import { getRegionBySlug } from "@/config/regions";
 import type { ListVideoCommentsResult } from "@/features/comments";
 import {
@@ -137,7 +138,11 @@ export default function ShortsPlayerItem({
   const channelHref = channelHandle
     ? `/channel/${encodeURIComponent(channelHandle)}`
     : null;
-  const district = getRegionBySlug(item.region);
+  const district = LAUNCH_CITY.multiDistrictEnabled
+    ? getRegionBySlug(item.region)
+    : null;
+  const localArea = getLocalAreaBySlug(item.area);
+  const locationChipLabel = localArea?.nameEn ?? district?.nameEn ?? null;
 
   const triggerTapFlash = useCallback((state: "play" | "pause") => {
     if (tapFlashTimerRef.current) {
@@ -684,10 +689,10 @@ export default function ShortsPlayerItem({
               <div className="flex flex-wrap items-center gap-2 text-[11px] text-veyro-secondary">
                 <span>{formatViews(item.view_count)}</span>
 
-                {district && (
+                {locationChipLabel && (
                   <span className="inline-flex items-center gap-1 rounded-pill border border-veyro-gold/40 bg-veyro-gold/15 px-2 py-0.5 font-semibold text-veyro-gold">
                     <MapPin size={10} aria-hidden="true" />
-                    <span>{district.nameEn}</span>
+                    <span>{locationChipLabel}</span>
                   </span>
                 )}
 

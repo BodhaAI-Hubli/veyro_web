@@ -80,6 +80,8 @@ describe("You page components & route integrity", () => {
     const requiredRoutes = [
       "/",
       "/shorts",
+      "/explore",
+      "/creators",
       "/local",
       "/you",
       "/profile",

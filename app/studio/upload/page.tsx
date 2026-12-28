@@ -1,7 +1,8 @@
 import { Suspense } from "react";
 import UploadStudio from "@/components/studio/upload/UploadStudio";
 import { Skeleton } from "@/components/ui";
-import { getMyChannelDefaultRegion } from "@/features/channels/service";
+import { LAUNCH_CITY } from "@/config/hubli-dharwad";
+import { getMyChannelDefaults } from "@/features/channels/service";
 
 export const metadata = {
   title: "Upload | VEYRO Studio",
@@ -13,20 +14,23 @@ type UploadPageProps = {
 };
 
 async function UploadStudioWithDefaults({ searchParams }: UploadPageProps) {
-  const [resolved, defaultRegion] = await Promise.all([
+  const [resolved, defaults] = await Promise.all([
     searchParams,
-    getMyChannelDefaultRegion(),
+    getMyChannelDefaults(),
   ]);
   const rawMode = Array.isArray(resolved.mode)
     ? resolved.mode[0]
     : resolved.mode;
   const initialMode = rawMode === "short" ? "short" : "video";
+  const defaultRegion = defaults.region ?? LAUNCH_CITY.slug;
 
   return (
     <UploadStudio
-      key={`${initialMode}-${defaultRegion ?? "none"}`}
+      key={`${initialMode}-${defaultRegion}-${defaults.area ?? "none"}-${defaults.primary_category ?? "none"}`}
       initialMode={initialMode}
       defaultRegion={defaultRegion}
+      defaultArea={defaults.area}
+      defaultCategory={defaults.primary_category}
     />
   );
 }

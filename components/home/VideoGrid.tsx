@@ -18,6 +18,7 @@ import {
   parseRegionCookie,
 } from "@/components/local/region-cookie";
 import { Button, ErrorState } from "@/components/ui";
+import { LAUNCH_CITY } from "@/config/hubli-dharwad";
 import { getRegionBySlug } from "@/config/regions";
 import {
   filterPublicHomeVideos,
@@ -491,8 +492,8 @@ export default function VideoGrid({
         /* Default sectioned Home layout: desktop sections (lg+) & single-column mobile feed (< lg) */
         <>
           <div className="hidden lg:block">
-            {/* (a) Happening in {district} — rendered only on desktop when region cookie is set */}
-            {nearYouSlot}
+            {/* (a) Happening in {district} — rendered only when multi-district mode is enabled */}
+            {LAUNCH_CITY.multiDistrictEnabled && nearYouSlot}
 
             {feedMode === "for_you" ? (
               <>

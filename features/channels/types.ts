@@ -78,3 +78,44 @@ export type UpdateChannelRegionResult =
       status: "unauthenticated" | "no_channel" | "invalid" | "error";
       message: string;
     };
+
+export interface ChannelDefaults {
+  region: string | null;
+  area: string | null;
+  primary_category: string | null;
+}
+
+export type UpdateChannelDefaultsResult =
+  | {
+      status: "ok";
+      channelId: string;
+      region: string | null;
+      area: string | null;
+      primary_category: string | null;
+    }
+  | {
+      status: "unauthenticated" | "no_channel" | "invalid" | "error";
+      message: string;
+    };
+
+export interface CreatorDirectoryItem {
+  id: string;
+  channel_name: string;
+  handle: string;
+  description: string | null;
+  avatar_url: string | null;
+  subscriber_count: number;
+  area: string | null;
+  primary_category: string | null;
+  is_verified_local: boolean;
+  is_featured: boolean;
+  featured_note: string | null;
+  readyVideoCount: number;
+}
+
+export interface CreatorsDirectoryResult {
+  creators: CreatorDirectoryItem[];
+  featured: CreatorDirectoryItem[];
+  loadError: boolean;
+  curationUnavailable: boolean;
+}

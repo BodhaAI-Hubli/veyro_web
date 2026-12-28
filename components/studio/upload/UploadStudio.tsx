@@ -12,6 +12,10 @@ import {
   WifiOff,
   XCircle,
 } from "lucide-react";
+import {
+  LAUNCH_CITY,
+  getCreatorCategoryBySlug,
+} from "@/config/hubli-dharwad";
 import { captureVideoThumbnail } from "@/features/upload/thumbnail-capture";
 import {
   probeVideoFileMetadata,
@@ -94,6 +98,8 @@ function clearSavedResume(selectedFile: File | null) {
 interface UploadStudioProps {
   initialMode?: UploadMode;
   defaultRegion?: string | null;
+  defaultArea?: string | null;
+  defaultCategory?: string | null;
 }
 
 const EMPTY_PROBED_METADATA: ProbedVideoMetadata = {
@@ -105,6 +111,8 @@ const EMPTY_PROBED_METADATA: ProbedVideoMetadata = {
 export default function UploadStudio({
   initialMode = "video",
   defaultRegion = null,
+  defaultArea = null,
+  defaultCategory = null,
 }: UploadStudioProps) {
   const router = useRouter();
   const preferShort = initialMode === "short";
@@ -125,7 +133,11 @@ export default function UploadStudio({
   const [step, setStep] = useState<UploadStep>("details");
   const [draft, setDraft] = useState<UploadDraft>(() => ({
     ...INITIAL_UPLOAD_DRAFT,
-    region: defaultRegion ?? null,
+    region: defaultRegion ?? LAUNCH_CITY.slug,
+    area: defaultArea ?? null,
+    category:
+      getCreatorCategoryBySlug(defaultCategory)?.label ??
+      INITIAL_UPLOAD_DRAFT.category,
   }));
   const [error, setError] = useState("");
 
@@ -406,6 +418,13 @@ export default function UploadStudio({
       return;
     }
 
+    if (!activeVideoId && !draft.rightsConfirmed) {
+      setError(
+        "Please confirm that you own or have permission to upload this content.",
+      );
+      return;
+    }
+
     if (isUploading || uploadedVideoId || isAborting) {
       return;
     }
@@ -656,6 +675,10 @@ export default function UploadStudio({
                 <UploadVisibilityStep
                   value={draft.visibility}
                   onChange={(value) => updateDraft("visibility", value)}
+                  rightsConfirmed={draft.rightsConfirmed}
+                  onRightsConfirmedChange={(confirmed) =>
+                    updateDraft("rightsConfirmed", confirmed)
+                  }
                 />
 
                 {/* Upload panel */}
@@ -800,7 +823,8 @@ export default function UploadStudio({
                             !file ||
                             isUploading ||
                             isAborting ||
-                            !draft.audience
+                            !draft.audience ||
+                            (!activeVideoId && !draft.rightsConfirmed)
                           }
                           className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#FF4757] to-[#FFA502] px-6 py-3 font-bold text-white transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
                         >

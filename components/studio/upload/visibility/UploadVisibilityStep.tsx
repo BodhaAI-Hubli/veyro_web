@@ -1,10 +1,13 @@
 "use client";
 
+import Link from "next/link";
 import type { VideoVisibility } from "../types";
 
 interface UploadVisibilityStepProps {
   value: VideoVisibility;
   onChange: (value: VideoVisibility) => void;
+  rightsConfirmed?: boolean;
+  onRightsConfirmedChange?: (confirmed: boolean) => void;
 }
 
 const VISIBILITY_OPTIONS: {
@@ -38,6 +41,8 @@ const VISIBILITY_OPTIONS: {
 export default function UploadVisibilityStep({
   value,
   onChange,
+  rightsConfirmed = false,
+  onRightsConfirmedChange,
 }: UploadVisibilityStepProps) {
   return (
     <div className="space-y-7">
@@ -47,7 +52,7 @@ export default function UploadVisibilityStep({
           Visibility settings
         </h2>
 
-        <p className="mt-2 text-sm text-gray-400">
+        <p className="mt-2 text-sm text-veyro-muted">
           Choose who can watch your video.
         </p>
       </div>
@@ -62,8 +67,8 @@ export default function UploadVisibilityStep({
               key={option.value}
               className={`flex cursor-pointer items-start gap-4 rounded-xl border p-5 transition-all ${
                 selected
-                  ? "border-[#FF4757] bg-[#FF4757]/5"
-                  : "border-white/10 bg-[#0B0F19] hover:border-white/30"
+                  ? "border-veyro-coral bg-veyro-coral/5"
+                  : "border-white/10 bg-veyro-bg hover:border-white/30"
               }`}
             >
               {/* Radio */}
@@ -73,7 +78,7 @@ export default function UploadVisibilityStep({
                 value={option.value}
                 checked={selected}
                 onChange={() => onChange(option.value)}
-                className="mt-1 h-4 w-4 accent-[#FF4757]"
+                className="mt-1 h-4 w-4 accent-veyro-coral"
               />
 
               {/* Icon */}
@@ -87,13 +92,13 @@ export default function UploadVisibilityStep({
                   </span>
 
                   {selected && (
-                    <span className="rounded-full bg-[#FF4757]/10 px-2 py-1 text-[10px] font-medium text-[#FF4757]">
+                    <span className="rounded-pill bg-veyro-coral/10 px-2 py-1 text-[10px] font-medium text-veyro-coral">
                       Selected
                     </span>
                   )}
                 </span>
 
-                <span className="mt-2 block text-xs leading-5 text-gray-400">
+                <span className="mt-2 block text-xs leading-5 text-veyro-muted">
                   {option.description}
                 </span>
               </span>
@@ -103,12 +108,12 @@ export default function UploadVisibilityStep({
       </div>
 
       {/* Selected visibility information */}
-      <div className="rounded-xl border border-white/10 bg-[#101521] p-4">
+      <div className="rounded-xl border border-white/10 bg-veyro-studio p-4">
         <h3 className="text-sm font-semibold text-white">
           Your video will be {value}
         </h3>
 
-        <p className="mt-2 text-xs leading-5 text-gray-400">
+        <p className="mt-2 text-xs leading-5 text-veyro-muted">
           {value === "private" &&
             "Your video is private. Other VEYRO users cannot watch it."}
 
@@ -120,8 +125,65 @@ export default function UploadVisibilityStep({
         </p>
       </div>
 
+      {/* Required copyright / ownership confirmation */}
+      {onRightsConfirmedChange && (
+        <div
+          className={`rounded-xl border p-4 transition ${
+            rightsConfirmed
+              ? "border-emerald-500/40 bg-emerald-500/5"
+              : "border-veyro-gold/40 bg-veyro-gold/5"
+          }`}
+        >
+          <label className="flex cursor-pointer items-start gap-3">
+            <input
+              type="checkbox"
+              name="rights-confirmed"
+              checked={rightsConfirmed}
+              onChange={(event) =>
+                onRightsConfirmedChange(event.target.checked)
+              }
+              required
+              className="mt-1 h-4 w-4 shrink-0 rounded accent-veyro-coral focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral"
+            />
+            <span className="text-xs leading-5 text-veyro-secondary">
+              <span className="block font-semibold text-white">
+                I own this content or have permission to upload it
+              </span>
+              <span className="mt-1 block text-veyro-muted">
+                By uploading, you confirm you hold all rights and licenses
+                needed to share this video and agree to our{" "}
+                <Link
+                  href="/terms"
+                  target="_blank"
+                  className="font-medium text-veyro-coral underline-offset-4 hover:underline"
+                >
+                  Terms
+                </Link>
+                ,{" "}
+                <Link
+                  href="/copyright"
+                  target="_blank"
+                  className="font-medium text-veyro-coral underline-offset-4 hover:underline"
+                >
+                  Copyright Policy
+                </Link>
+                , and{" "}
+                <Link
+                  href="/community-guidelines"
+                  target="_blank"
+                  className="font-medium text-veyro-coral underline-offset-4 hover:underline"
+                >
+                  Community Guidelines
+                </Link>
+                .
+              </span>
+            </span>
+          </label>
+        </div>
+      )}
+
       {/* Publishing notice */}
-      <p className="text-xs text-gray-500">
+      <p className="text-xs text-veyro-muted">
         You can change video visibility later through VEYRO Creator Studio.
       </p>
     </div>

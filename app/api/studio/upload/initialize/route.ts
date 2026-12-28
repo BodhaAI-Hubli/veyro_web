@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
 import { auth } from "@clerk/nextjs/server";
+import { normalizeAreaInput } from "@/config/hubli-dharwad";
 import { normalizeRegionInput } from "@/config/regions";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { MAX_VIDEO_SIZE } from "@/lib/b2";
@@ -78,6 +79,8 @@ export async function POST(request: Request) {
     const audience = body.audience;
     const visibility = body.visibility;
     const regionResult = normalizeRegionInput(body.region);
+    const areaResult = normalizeAreaInput(body.area);
+    const rightsConfirmed = body.rightsConfirmed === true;
 
     const tags = Array.isArray(body.tags)
       ? [
@@ -185,6 +188,24 @@ export async function POST(request: Request) {
     if (!regionResult.ok) {
       return NextResponse.json(
         { success: false, message: regionResult.message },
+        { status: 400 },
+      );
+    }
+
+    if (!areaResult.ok) {
+      return NextResponse.json(
+        { success: false, message: areaResult.message },
+        { status: 400 },
+      );
+    }
+
+    if (!rightsConfirmed) {
+      return NextResponse.json(
+        {
+          success: false,
+          message:
+            "Please confirm that you own or have rights to upload this content.",
+        },
         { status: 400 },
       );
     }
@@ -298,6 +319,7 @@ export async function POST(request: Request) {
         audience,
         visibility,
         region: regionResult.region,
+        area: areaResult.area,
         storage_key: storageKey,
         original_filename: originalFilename,
         mime_type: mimeType,

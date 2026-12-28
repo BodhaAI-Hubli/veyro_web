@@ -379,6 +379,42 @@ describe("features/videos/utils", () => {
         comments_enabled: "no",
       }).ok,
     ).toBe(false);
+
+    expect(
+      validateVideoMetadataInput({
+        title: "Valid Area",
+        category: "Technology",
+        language: "Kannada",
+        audience: "not_made_for_kids",
+        visibility: "public",
+        area: "vidyanagar",
+      }),
+    ).toEqual({
+      ok: true,
+      data: {
+        title: "Valid Area",
+        description: "",
+        category: "Technology",
+        language: "Kannada",
+        tags: [],
+        audience: "not_made_for_kids",
+        visibility: "public",
+        comments_enabled: true,
+        region: null,
+        area: "vidyanagar",
+      },
+    });
+
+    expect(
+      validateVideoMetadataInput({
+        title: "Invalid Area",
+        category: "Technology",
+        language: "Kannada",
+        audience: "not_made_for_kids",
+        visibility: "public",
+        area: "not-a-hubli-area",
+      }).ok,
+    ).toBe(false);
   });
 
   it("returns friendly status metadata and sanitizes processing errors", () => {

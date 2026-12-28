@@ -1,5 +1,9 @@
 import { cacheLife, cacheTag, revalidatePath, revalidateTag } from "next/cache";
 import { auth } from "@clerk/nextjs/server";
+import {
+  getCreatorCategoryBySlug,
+  getLocalAreaBySlug,
+} from "@/config/hubli-dharwad";
 import { KARNATAKA_DISTRICT_SLUGS, getRegionBySlug } from "@/config/regions";
 import type { Channel } from "@/features/channels/types";
 import { publicSupabase } from "@/lib/supabase/public";
@@ -1327,14 +1331,25 @@ export async function getCreatorVideoById(
   }
 
   const hydrated = await hydrateCreatorVideo(data as CreatorVideoRow);
-  const dislikeCounts = await getCreatorDislikeCountsMap(context.supabase, [
-    normalizedId,
+  const [dislikeCounts, areaLookup] = await Promise.all([
+    getCreatorDislikeCountsMap(context.supabase, [normalizedId]),
+    context.supabase
+      .from("videos")
+      .select("area")
+      .eq("id", normalizedId)
+      .eq("profile_id", context.profileId)
+      .maybeSingle(),
   ]);
+  const videoArea =
+    !areaLookup.error && areaLookup.data
+      ? ((areaLookup.data as { area?: string | null }).area ?? null)
+      : null;
 
   return {
     status: "ok",
     video: {
       ...hydrated,
+      area: videoArea,
       dislike_count: dislikeCounts.get(normalizedId) ?? 0,
     },
   };
@@ -1367,25 +1382,37 @@ export async function updateVideoDetails(
 
   const { supabase, profileId, channel } = context;
 
+  const updatePayload: Record<string, unknown> = {
+    title: validation.data.title,
+    description: validation.data.description || "",
+    category: validation.data.category,
+    language: validation.data.language,
+    region: validation.data.region,
+    tags: Array.isArray(validation.data.tags) ? validation.data.tags : [],
+    audience: validation.data.audience,
+    visibility: validation.data.visibility,
+    comments_enabled: validation.data.comments_enabled,
+  };
+  if (validation.data.area !== undefined) {
+    updatePayload.area = validation.data.area;
+  }
+
   const { data: updatedRow, error: updateError } = await supabase
     .from("videos")
-    .update({
-      title: validation.data.title,
-      description: validation.data.description || "",
-      category: validation.data.category,
-      language: validation.data.language,
-      region: validation.data.region,
-      tags: Array.isArray(validation.data.tags) ? validation.data.tags : [],
-      audience: validation.data.audience,
-      visibility: validation.data.visibility,
-      comments_enabled: validation.data.comments_enabled,
-    })
+    .update(updatePayload)
     .eq("id", normalizedId)
     .eq("profile_id", profileId)
     .select(CREATOR_VIDEO_SELECT)
     .maybeSingle();
 
   if (updateError) {
+    if (updateError.code === "42703" && validation.data.area !== undefined) {
+      return {
+        status: "error",
+        message:
+          "Apply the latest Hubli-Dharwad database migration before saving video area.",
+      };
+    }
     console.error("[VEYRO] Studio video update failed:", updateError.message);
     return { status: "error", message: "Could not save video details." };
   }
@@ -1531,6 +1558,99 @@ export async function deleteVideo(videoId: string): Promise<DeleteVideoResult> {
   });
 
   return { status: "ok", videoId: normalizedId };
+}
+
+export interface ExploreVideosResult {
+  videos: FeedVideo[];
+  page: number;
+  pageSize: number;
+  hasMore: boolean;
+  loadError: boolean;
+  areaUnavailable: boolean;
+}
+
+/**
+ * Fetch paginated ready + public non-Short videos for `/explore`, optionally
+ * filtered by Hubli-Dharwad area and/or shared creator category.
+ * Gracefully degrades if `videos.area` migration has not yet been applied.
+ */
+export async function getExploreVideos(options?: {
+  areaSlug?: string | null;
+  categorySlug?: string | null;
+  page?: number;
+  pageSize?: number;
+}): Promise<ExploreVideosResult> {
+  "use cache";
+  cacheLife("minutes");
+
+  const pageSize = Math.max(1, Math.min(20, Math.floor(options?.pageSize ?? 20)));
+  const page = Math.max(1, Math.floor(options?.page ?? 1));
+  const from = (page - 1) * pageSize;
+  const to = from + pageSize;
+
+  const area = getLocalAreaBySlug(options?.areaSlug);
+  const category = getCreatorCategoryBySlug(options?.categorySlug);
+
+  cacheTag("public-videos", "explore");
+
+  const selectCols = area
+    ? `${PUBLIC_VIDEO_FEED_SELECT}, area`
+    : PUBLIC_VIDEO_FEED_SELECT;
+
+  let query = publicSupabase
+    .from("videos")
+    .select(selectCols)
+    .eq("status", "ready")
+    .eq("visibility", "public")
+    .eq("is_short", false)
+    .order("created_at", { ascending: false })
+    .order("id", { ascending: false });
+
+  if (area) {
+    query = query.eq("area", area.slug);
+  }
+  if (category) {
+    query = query.eq("category", category.label);
+  }
+
+  const { data, error } = await query.range(from, to);
+
+  if (error) {
+    // Gracefully handle pre-migration state where `videos.area` does not exist yet
+    if (area && error.code === "42703") {
+      return {
+        videos: [],
+        page,
+        pageSize,
+        hasMore: false,
+        loadError: false,
+        areaUnavailable: true,
+      };
+    }
+
+    console.error("[VEYRO] Explore feed query failed:", error.message);
+    return {
+      videos: [],
+      page,
+      pageSize,
+      hasMore: false,
+      loadError: true,
+      areaUnavailable: false,
+    };
+  }
+
+  const rows = (data ?? []) as unknown as PublicVideoRow[];
+  const hasMore = rows.length > pageSize;
+  const hydrated = await hydrateFeedRows(rows.slice(0, pageSize));
+
+  return {
+    videos: hydrated,
+    page,
+    pageSize,
+    hasMore,
+    loadError: false,
+    areaUnavailable: false,
+  };
 }
 
 export {

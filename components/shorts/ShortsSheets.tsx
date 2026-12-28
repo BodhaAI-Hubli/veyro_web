@@ -5,6 +5,7 @@ import { MapPin, X } from "lucide-react";
 import { handleDrawerKeyDown } from "@/components/layout/nav-utils";
 import { Button, Skeleton, TimeAgo } from "@/components/ui";
 import CommentsSection from "@/components/watch/CommentsSection";
+import { LAUNCH_CITY, getLocalAreaBySlug } from "@/config/hubli-dharwad";
 import { getRegionBySlug } from "@/config/regions";
 import type { ListVideoCommentsResult } from "@/features/comments";
 import { formatViews, type ShortFeedItem } from "@/features/videos";
@@ -190,7 +191,11 @@ export function ShortDescriptionSheet({
 
   if (!open) return null;
 
-  const district = getRegionBySlug(item.region);
+  const district = LAUNCH_CITY.multiDistrictEnabled
+    ? getRegionBySlug(item.region)
+    : null;
+  const localArea = getLocalAreaBySlug(item.area);
+  const locationChipLabel = localArea?.nameEn ?? district?.nameEn ?? null;
 
   return (
     <div
@@ -257,12 +262,12 @@ export function ShortDescriptionSheet({
             </p>
           </div>
 
-          {(district || item.category || item.language) && (
+          {(locationChipLabel || item.category || item.language) && (
             <div className="flex flex-wrap items-center gap-2">
-              {district && (
+              {locationChipLabel && (
                 <span className="inline-flex items-center gap-1 rounded-pill border border-veyro-gold/40 bg-veyro-gold/15 px-2.5 py-1 text-xs font-semibold text-veyro-gold">
                   <MapPin size={12} aria-hidden="true" />
-                  <span>{district.nameEn}</span>
+                  <span>{locationChipLabel}</span>
                 </span>
               )}
               {item.category && (

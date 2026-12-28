@@ -15,6 +15,7 @@ export interface VideoRecord {
   category: string | null;
   language: string | null;
   region?: string | null;
+  area?: string | null;
   tags: string[] | null;
   audience: VideoAudience;
   visibility: VideoVisibility;
@@ -42,6 +43,7 @@ export interface PublicVideoRow {
   category?: string | null;
   language?: string | null;
   region?: string | null;
+  area?: string | null;
   tags?: string[] | null;
   thumbnail_url?: string | null;
   thumbnail_storage_key?: string | null;
@@ -69,6 +71,7 @@ export interface FeedVideo {
   category: string | null;
   language: string | null;
   region?: string | null;
+  area?: string | null;
   tags: string[] | null;
   thumbnail_url: string | null;
   duration_seconds?: number | null;
@@ -139,6 +142,7 @@ export interface CreatorVideoRow {
   category: string | null;
   language: string | null;
   region?: string | null;
+  area?: string | null;
   tags: string[] | null;
   audience: VideoAudience;
   visibility: VideoVisibility;
@@ -165,6 +169,7 @@ export interface CreatorVideoItem {
   category: string | null;
   language: string | null;
   region: string | null;
+  area?: string | null;
   tags: string[];
   audience: VideoAudience;
   visibility: VideoVisibility;
@@ -219,6 +224,7 @@ export interface UpdateVideoDetailsInput {
   visibility: VideoVisibility;
   comments_enabled: boolean;
   region: string | null;
+  area?: string | null;
 }
 
 export type UpdateVideoDetailsResult =

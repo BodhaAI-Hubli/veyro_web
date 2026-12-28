@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { LAUNCH_CITY } from "@/config/hubli-dharwad";
 
 const BASE_CATEGORIES = [
   "All",
@@ -23,7 +24,7 @@ export function buildHomeCategories(
     chips.push("Following");
   }
   const cleanDistrict = districtName?.trim();
-  if (cleanDistrict) {
+  if (LAUNCH_CITY.multiDistrictEnabled && cleanDistrict) {
     chips.push(`Trending in ${cleanDistrict}`);
   }
   chips.push(...BASE_CATEGORIES.slice(1));

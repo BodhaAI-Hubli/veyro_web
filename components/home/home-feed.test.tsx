@@ -42,7 +42,7 @@ function makeVideo(id: string, overrides: Partial<FeedVideo> = {}): FeedVideo {
 }
 
 describe("Home feed components", () => {
-  it("omits Live chip and shows Trending in {district} only when region is set", () => {
+  it("omits Live chip and Trending in {district} in single-city Hubli-Dharwad mode", () => {
     const withoutRegion = buildHomeCategories(null);
     expect(withoutRegion).not.toContain("Live");
     expect(withoutRegion.some((chip) => chip.startsWith("Trending in "))).toBe(
@@ -51,7 +51,9 @@ describe("Home feed components", () => {
 
     const withRegion = buildHomeCategories("Dharwad");
     expect(withRegion).not.toContain("Live");
-    expect(withRegion[1]).toBe("Trending in Dharwad");
+    expect(withRegion.some((chip) => chip.startsWith("Trending in "))).toBe(
+      false,
+    );
 
     const html = renderToStaticMarkup(
       <CategoryFilter
@@ -60,7 +62,7 @@ describe("Home feed components", () => {
         districtName="Dharwad"
       />,
     );
-    expect(html).toContain("Trending in Dharwad");
+    expect(html).not.toContain("Trending in Dharwad");
     expect(html).not.toContain(">Live<");
     expect(html).not.toContain(">Following<");
     expect(html).toContain("h-8 shrink-0 rounded-lg");
@@ -76,31 +78,33 @@ describe("Home feed components", () => {
     expect(signedInHtml).toContain(">Following<");
   });
 
-  it("renders duration badge, 3-dot actions menu, and real-region local indicator on VideoCard", () => {
+  it("renders duration badge, 3-dot actions menu, and specific area indicator on VideoCard", () => {
     const withDuration = renderToStaticMarkup(
       <VideoCard
         video={makeVideo("11111111-1111-4111-8111-111111111111", {
           duration_seconds: 125,
           region: "dharwad",
+          area: "vidyanagar",
         })}
       />,
     );
     expect(withDuration).toContain("2:05");
     expect(withDuration).toContain("rounded-xl");
     expect(withDuration).toContain("More actions for Title 11111111-1111-4111-8111-111111111111");
-    expect(withDuration).toContain('aria-label="Local · Dharwad"');
+    expect(withDuration).toContain('aria-label="Vidyanagar"');
 
-    const withoutDurationOrRegion = renderToStaticMarkup(
+    const cityOnlyRegion = renderToStaticMarkup(
       <VideoCard
         video={makeVideo("22222222-2222-4222-8222-222222222222", {
           duration_seconds: null,
-          region: null,
+          region: "dharwad",
+          area: null,
         })}
       />,
     );
-    expect(withoutDurationOrRegion).not.toContain("tabular-nums");
-    expect(withoutDurationOrRegion).not.toContain("2:05");
-    expect(withoutDurationOrRegion).not.toContain("Local ·");
+    expect(cityOnlyRegion).not.toContain("tabular-nums");
+    expect(cityOnlyRegion).not.toContain("2:05");
+    expect(cityOnlyRegion).not.toContain("Local ·");
   });
 
   it("renders Happening in {district} only when region is chosen, with See all and gentle prompt below 3 cards", () => {
@@ -190,8 +194,9 @@ describe("Home feed components", () => {
     const posShorts = html.indexOf("Veyro Shorts");
     const posLatest = html.indexOf('aria-label="Latest videos"');
 
-    expect(posNear).toBeGreaterThan(-1);
-    expect(posRecommended).toBeGreaterThan(posNear);
+    // In single-city Hubli-Dharwad launch mode, Happening in {district} is hidden on Home
+    expect(posNear).toBe(-1);
+    expect(posRecommended).toBeGreaterThan(-1);
     expect(posShorts).toBeGreaterThan(posRecommended);
     expect(posLatest).toBeGreaterThan(posShorts);
   });

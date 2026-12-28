@@ -18,6 +18,7 @@ import {
 import NearYouHomeSection from "@/components/home/NearYouHomeSection";
 import VideoGrid from "@/components/home/VideoGrid";
 import { Skeleton, VideoGridSkeleton } from "@/components/ui";
+import { LAUNCH_CITY } from "@/config/hubli-dharwad";
 import { getRegionBySlug } from "@/config/regions";
 import { getViewerSubscriptionSummary } from "@/features/channels/subscriptions";
 import { buildForYouFeed, normalizeSearchQuery } from "@/features/videos";
@@ -169,10 +170,10 @@ async function HomeFeed({
   const recommendedSubtitle =
     subscriptionSummary.isSignedIn &&
     subscriptionSummary.allChannelIds.length > 0
-      ? "Recent uploads from channels you follow, your region, and language"
-      : district
+      ? "Recent uploads from channels you follow and local creators"
+      : LAUNCH_CITY.multiDistrictEnabled && district
         ? `Recent uploads picked by ${district.nameEn}, language, and freshness`
-        : "Recent uploads picked by language and freshness";
+        : `Recent videos from creators across ${LAUNCH_CITY.nameEn}`;
 
   return (
     <VideoGrid
@@ -186,11 +187,13 @@ async function HomeFeed({
       trendingLoadError={trendingResult?.loadError ?? false}
       shorts={shortsResult.videos}
       nearYouSlot={
-        <Suspense
-          fallback={<Skeleton className="mb-8 h-48 w-full rounded-card" />}
-        >
-          <NearYouHomeSection searchParams={searchParams} />
-        </Suspense>
+        LAUNCH_CITY.multiDistrictEnabled ? (
+          <Suspense
+            fallback={<Skeleton className="mb-8 h-48 w-full rounded-card" />}
+          >
+            <NearYouHomeSection searchParams={searchParams} />
+          </Suspense>
+        ) : undefined
       }
       recommendedSubtitle={recommendedSubtitle}
       loadError={latestPage.loadError}

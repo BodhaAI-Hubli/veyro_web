@@ -1,3 +1,4 @@
+import { normalizeAreaInput } from "@/config/hubli-dharwad";
 import { getRegionBySlug, normalizeRegionInput } from "@/config/regions";
 import type {
   FeedChannel,
@@ -514,19 +515,36 @@ export function validateVideoMetadataInput(
     };
   }
 
+  let area: string | null | undefined;
+  if (raw.area !== undefined) {
+    const areaResult = normalizeAreaInput(raw.area);
+    if (!areaResult.ok) {
+      return {
+        ok: false,
+        message: areaResult.message,
+      };
+    }
+    area = areaResult.area;
+  }
+
+  const data: UpdateVideoDetailsInput = {
+    title,
+    description: descriptionRaw,
+    category,
+    language,
+    tags,
+    audience,
+    visibility,
+    comments_enabled,
+    region: regionResult.region,
+  };
+  if (area !== undefined) {
+    data.area = area;
+  }
+
   return {
     ok: true,
-    data: {
-      title,
-      description: descriptionRaw,
-      category,
-      language,
-      tags,
-      audience,
-      visibility,
-      comments_enabled,
-      region: regionResult.region,
-    },
+    data,
   };
 }
 

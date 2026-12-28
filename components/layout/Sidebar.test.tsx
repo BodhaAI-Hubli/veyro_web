@@ -101,7 +101,7 @@ describe("Overlay Sidebar on /watch/ routes", () => {
     expect(collapsedHomeHtml).toContain("text-[10px]");
     expect(collapsedHomeHtml).toContain(">Home<");
     expect(collapsedHomeHtml).toContain(">Shorts<");
-    expect(collapsedHomeHtml).toContain(">Local<");
+    expect(collapsedHomeHtml).toContain(">Explore<");
     expect(collapsedHomeHtml).toContain(">Subscriptions<");
     expect(collapsedHomeHtml).toContain(">You<");
 
@@ -134,7 +134,7 @@ describe("Overlay Sidebar on /watch/ routes", () => {
     const navHtml = renderToStaticMarkup(<MobileBottomNav />);
     expect(navHtml).toContain('href="/"');
     expect(navHtml).toContain('href="/shorts"');
-    expect(navHtml).toContain('href="/local"');
+    expect(navHtml).toContain('href="/explore"');
     expect(navHtml).toContain('href="/you"');
     expect(navHtml).toContain('aria-label="Create content"');
     expect(navHtml).toContain('aria-current="page"');

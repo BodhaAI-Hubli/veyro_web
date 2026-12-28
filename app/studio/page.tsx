@@ -13,6 +13,7 @@ import {
   formatUploadDate,
   formatViews,
 } from "@/features/videos";
+import { getMyChannelDefaults } from "@/features/channels/service";
 import { getCreatorVideos } from "@/features/videos/service";
 
 export const metadata: Metadata = {
@@ -37,7 +38,10 @@ function StudioOverviewSkeleton() {
 }
 
 async function StudioOverviewContent() {
-  const result = await getCreatorVideos({ page: 1, pageSize: 5 });
+  const [result, channelDefaults] = await Promise.all([
+    getCreatorVideos({ page: 1, pageSize: 5 }),
+    getMyChannelDefaults(),
+  ]);
 
   if (result.status === "unauthenticated") {
     return (
@@ -153,7 +157,11 @@ async function StudioOverviewContent() {
         </div>
       </section>
 
-      <StudioDefaultRegionCard initialRegion={result.channel?.region ?? null} />
+      <StudioDefaultRegionCard
+        initialRegion={channelDefaults.region ?? result.channel?.region ?? null}
+        initialArea={channelDefaults.area}
+        initialPrimaryCategory={channelDefaults.primary_category}
+      />
 
       <section className="rounded-card border border-slate-800 bg-veyro-surface p-5">
         <div className="mb-4 flex items-center justify-between gap-3">

@@ -1,3 +1,4 @@
+import { LAUNCH_CITY } from "@/config/hubli-dharwad";
 import {
   REGULAR_MAX_SIZE_BYTES,
   SHORT_MAX_SIZE_BYTES,
@@ -22,6 +23,8 @@ export interface UploadDraft {
   visibility: VideoVisibility;
   tags: string[];
   region: string | null;
+  area: string | null;
+  rightsConfirmed: boolean;
   earnings: EarningsPreference;
 }
 
@@ -33,7 +36,9 @@ export const INITIAL_UPLOAD_DRAFT: UploadDraft = {
   audience: "",
   visibility: "private",
   tags: [],
-  region: null,
+  region: LAUNCH_CITY.slug,
+  area: null,
+  rightsConfirmed: false,
   earnings: "disabled",
 };
 

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Play } from "lucide-react";
 import { Avatar, TimeAgo } from "@/components/ui";
 import VideoCardMenu from "@/components/home/VideoCardMenu";
+import { LAUNCH_CITY, getLocalAreaBySlug } from "@/config/hubli-dharwad";
 import { getRegionBySlug } from "@/config/regions";
 import {
   formatDurationBadge,
@@ -28,7 +29,11 @@ export default function VideoCard({
     : null;
   const channelName = channel?.channel_name ?? "VEYRO Creator";
   const hasPublishedDate = Boolean(formatFixedUtcDate(video.created_at));
-  const district = getRegionBySlug(video.region);
+  const district = LAUNCH_CITY.multiDistrictEnabled
+    ? getRegionBySlug(video.region)
+    : null;
+  const localArea = getLocalAreaBySlug(video.area);
+  const locationLabel = localArea?.nameEn ?? district?.nameEn ?? null;
   const durationLabel = formatDurationBadge(video.duration_seconds);
   const videoHref = video.is_short
     ? `/shorts/${encodeURIComponent(video.id)}`
@@ -117,10 +122,10 @@ export default function VideoCard({
             ) : (
               <span className="truncate">{channelName}</span>
             )}
-            {district && (
+            {locationLabel && (
               <span
-                title={`Local · ${district.nameEn}`}
-                aria-label={`Local · ${district.nameEn}`}
+                title={locationLabel}
+                aria-label={locationLabel}
                 className="inline-block h-2 w-2 shrink-0 rounded-full bg-veyro-gold"
               />
             )}

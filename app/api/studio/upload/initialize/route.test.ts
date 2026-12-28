@@ -41,6 +41,7 @@ function buildInitializeRequest(overrides: Record<string, unknown> = {}) {
       durationSeconds: 35,
       width: 720,
       height: 1280,
+      rightsConfirmed: true,
       ...overrides,
     }),
   });
@@ -135,6 +136,35 @@ describe("POST /api/studio/upload/initialize", () => {
     expect(missingDuration.status).toBe(400);
 
     expect(mockCreateServerSupabaseClient).not.toHaveBeenCalled();
+  });
+
+  it("requires rightsConfirmed === true and validates videos.area slug", async () => {
+    const missingRights = await POST(
+      buildInitializeRequest({ rightsConfirmed: undefined }),
+    );
+    expect(missingRights.status).toBe(400);
+
+    const falseRights = await POST(
+      buildInitializeRequest({ rightsConfirmed: false }),
+    );
+    expect(falseRights.status).toBe(400);
+
+    const invalidArea = await POST(
+      buildInitializeRequest({ area: "bengaluru-fake" }),
+    );
+    expect(invalidArea.status).toBe(400);
+
+    expect(mockCreateServerSupabaseClient).not.toHaveBeenCalled();
+
+    const insertPayloads: Array<Record<string, unknown>> = [];
+    mockCreateServerSupabaseClient.mockResolvedValueOnce(
+      createDraftSupabaseMock(insertPayloads),
+    );
+    const validArea = await POST(
+      buildInitializeRequest({ area: "vidyanagar", rightsConfirmed: true }),
+    );
+    expect(validArea.status).toBe(201);
+    expect(insertPayloads[0]).toMatchObject({ area: "vidyanagar" });
   });
 
   it("enforces the shared 2 GB per-creator storage cap", async () => {

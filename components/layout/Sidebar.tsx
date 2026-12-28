@@ -6,8 +6,8 @@ import { usePathname } from "next/navigation";
 import {
   Home,
   Clapperboard,
+  Compass,
   ListVideo,
-  MapPin,
   History,
   Clock,
   ThumbsUp,
@@ -38,14 +38,14 @@ type NavItem = {
 const mainItems: NavItem[] = [
   { label: "Home", href: "/", icon: Home },
   { label: "Shorts", href: "/shorts", icon: Clapperboard },
-  { label: "Local", href: "/local", icon: MapPin },
+  { label: "Explore", href: "/explore", icon: Compass },
   { label: "Subscriptions", href: "/subscriptions", icon: ListVideo },
 ];
 
 const collapsedRailItems: (NavItem & { shortLabel: string })[] = [
   { label: "Home", shortLabel: "Home", href: "/", icon: Home },
   { label: "Shorts", shortLabel: "Shorts", href: "/shorts", icon: Clapperboard },
-  { label: "Local", shortLabel: "Local", href: "/local", icon: MapPin },
+  { label: "Explore", shortLabel: "Explore", href: "/explore", icon: Compass },
   {
     label: "Subscriptions",
     shortLabel: "Subscriptions",

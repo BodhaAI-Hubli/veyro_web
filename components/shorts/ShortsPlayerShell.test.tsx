@@ -73,7 +73,7 @@ function makeShort(id: string, overrides: Partial<ShortFeedItem> = {}): ShortFee
 describe("ShortsPlayerShell & /shorts/[videoId] metadata", () => {
   it("renders a 3-item maximum window with strict preload rules, external rail, and zero dislike count", () => {
     const shorts = [
-      makeShort("11111111-1111-4111-8111-111111111111"),
+      makeShort("11111111-1111-4111-8111-111111111111", { area: "vidyanagar" }),
       makeShort("22222222-2222-4222-8222-222222222222", { region: null, category: null }),
       makeShort("33333333-3333-4333-8333-333333333333"),
       makeShort("44444444-4444-4444-8444-444444444444"),
@@ -103,7 +103,7 @@ describe("ShortsPlayerShell & /shorts/[videoId] metadata", () => {
     expect(html).toContain('aria-label="Short actions"');
     expect(html).toContain("md:static");
     expect(html).toContain("h-11 min-h-11");
-    expect(html).toContain("Dharwad");
+    expect(html).toContain("Vidyanagar");
     expect(html).toContain("Tech");
     expect(html).toContain('role="slider"');
     expect(html).toContain("Toggle Data Saver mode");

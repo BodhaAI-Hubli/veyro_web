@@ -4,14 +4,20 @@ vi.mock("@/lib/b2", () => ({
   MAX_VIDEO_SIZE: 100 * 1024 * 1024,
 }));
 
-const { mockUpdateChannelRegion, mockAuth, mockCreateServerSupabaseClient } =
-  vi.hoisted(() => ({
-    mockUpdateChannelRegion: vi.fn(),
-    mockAuth: vi.fn(),
-    mockCreateServerSupabaseClient: vi.fn(),
-  }));
+const {
+  mockUpdateChannelDefaults,
+  mockUpdateChannelRegion,
+  mockAuth,
+  mockCreateServerSupabaseClient,
+} = vi.hoisted(() => ({
+  mockUpdateChannelDefaults: vi.fn(),
+  mockUpdateChannelRegion: vi.fn(),
+  mockAuth: vi.fn(),
+  mockCreateServerSupabaseClient: vi.fn(),
+}));
 
 vi.mock("@/features/channels/service", () => ({
+  updateChannelDefaults: mockUpdateChannelDefaults,
   updateChannelRegion: mockUpdateChannelRegion,
 }));
 
@@ -94,6 +100,46 @@ describe("PATCH /api/studio/channel", () => {
       ok: true,
       channelId: "ch-1",
       region: "mysuru",
+    });
+  });
+
+  it("updates channel area and primary_category via updateChannelDefaults", async () => {
+    mockUpdateChannelDefaults.mockResolvedValueOnce({
+      status: "invalid",
+      message: "Selected area is not in Hubli-Dharwad list.",
+    });
+    const badArea = await patchChannel(
+      new Request("http://localhost/api/studio/channel", {
+        method: "PATCH",
+        body: JSON.stringify({ area: "mumbai" }),
+      }),
+    );
+    expect(badArea.status).toBe(400);
+
+    mockUpdateChannelDefaults.mockResolvedValueOnce({
+      status: "ok",
+      channelId: "ch-1",
+      region: "dharwad",
+      area: "saptapur",
+      primary_category: "food-street-eats",
+    });
+    const okRes = await patchChannel(
+      new Request("http://localhost/api/studio/channel", {
+        method: "PATCH",
+        body: JSON.stringify({
+          region: "dharwad",
+          area: "saptapur",
+          primary_category: "food-street-eats",
+        }),
+      }),
+    );
+    expect(okRes.status).toBe(200);
+    await expect(okRes.json()).resolves.toEqual({
+      ok: true,
+      channelId: "ch-1",
+      region: "dharwad",
+      area: "saptapur",
+      primary_category: "food-street-eats",
     });
   });
 });

@@ -339,8 +339,9 @@ describe("Watch player & action bar SSR markup", () => {
     expect(actionRowHtml).toContain('aria-label="Share video"');
     expect(actionRowHtml).toContain('aria-label="More video actions"');
 
-    // ExpandableDescription includes "{district}, Karnataka" only when region is valid
-    const withRegionHtml = renderToStaticMarkup(
+    // ExpandableDescription omits city-wide district label in single-city mode,
+    // and shows specific Hubli-Dharwad area when set.
+    const withAreaHtml = renderToStaticMarkup(
       <ExpandableDescription
         description="Plain description"
         viewCount={2500}
@@ -349,12 +350,14 @@ describe("Watch player & action bar SSR markup", () => {
         category="Music"
         language="Kannada"
         region="dharwad"
+        area="vidyanagar"
         tags={[]}
       />,
     );
-    expect(withRegionHtml).toContain("Dharwad, Karnataka");
-    expect(withRegionHtml).toContain("2.5K views");
-    expect(withRegionHtml).toContain("Kannada");
+    expect(withAreaHtml).not.toContain("Dharwad, Karnataka");
+    expect(withAreaHtml).toContain("Vidyanagar");
+    expect(withAreaHtml).toContain("2.5K views");
+    expect(withAreaHtml).toContain("Kannada");
 
     // ExpandableDescription omits district pill when region is unset/invalid
     const withoutRegionHtml = renderToStaticMarkup(

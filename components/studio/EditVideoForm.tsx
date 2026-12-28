@@ -5,12 +5,14 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, CheckCircle2, Eye, Globe, Lock } from "lucide-react";
 import { Button } from "@/components/ui";
+import { LAUNCH_CITY } from "@/config/hubli-dharwad";
 import type {
   CreatorVideoItem,
   VideoAudience,
   VideoVisibility,
 } from "@/features/videos";
 import { formatUploadDate } from "@/features/videos/utils";
+import VideoAreaSelect from "./upload/details/VideoAreaSelect";
 import VideoAudienceSelect from "./upload/details/VideoAudienceSelect";
 import VideoCategorySelect from "./upload/details/VideoCategorySelect";
 import VideoDescriptionInput from "./upload/details/VideoDescriptionInput";
@@ -56,7 +58,10 @@ export default function EditVideoForm({ video }: EditVideoFormProps) {
   const [description, setDescription] = useState(video.description);
   const [category, setCategory] = useState(video.category || "Other");
   const [language, setLanguage] = useState(video.language || "English");
-  const [region, setRegion] = useState<string | null>(video.region ?? null);
+  const [region, setRegion] = useState<string | null>(
+    video.region ?? LAUNCH_CITY.slug,
+  );
+  const [area, setArea] = useState<string | null>(video.area ?? null);
   const [tags, setTags] = useState<string[]>(video.tags ?? []);
   const [audience, setAudience] = useState<VideoAudience>(
     video.audience ?? "not_made_for_kids",
@@ -86,7 +91,10 @@ export default function EditVideoForm({ video }: EditVideoFormProps) {
           description,
           category,
           language,
-          region,
+          region: LAUNCH_CITY.multiDistrictEnabled
+            ? region
+            : (region ?? LAUNCH_CITY.slug),
+          ...(LAUNCH_CITY.multiDistrictEnabled ? {} : { area }),
           tags,
           audience,
           visibility,
@@ -178,7 +186,11 @@ export default function EditVideoForm({ video }: EditVideoFormProps) {
             <VideoLanguageSelect value={language} onChange={setLanguage} />
           </div>
 
-          <VideoRegionSelect value={region} onChange={setRegion} />
+          {LAUNCH_CITY.multiDistrictEnabled ? (
+            <VideoRegionSelect value={region} onChange={setRegion} />
+          ) : (
+            <VideoAreaSelect value={area} onChange={setArea} />
+          )}
 
           <VideoTagsInput value={tags} onChange={setTags} />
           <VideoAudienceSelect value={audience} onChange={setAudience} />
