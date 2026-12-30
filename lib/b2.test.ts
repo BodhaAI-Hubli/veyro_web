@@ -197,4 +197,39 @@ describe("lib/b2 thumbnail helpers", () => {
 
     vi.unstubAllEnvs();
   });
+
+  it("validates channel image prefixes, size limits, and reads header bytes for magic-byte verification", async () => {
+    expect(b2.MAX_AVATAR_SIZE).toBe(2 * 1024 * 1024);
+    expect(b2.MAX_BANNER_SIZE).toBe(4 * 1024 * 1024);
+    expect(b2.getMaxChannelImageSize("avatar")).toBe(2 * 1024 * 1024);
+    expect(b2.getMaxChannelImageSize("banner")).toBe(4 * 1024 * 1024);
+
+    const pId = "11111111-1111-4111-8111-111111111111";
+    const fId = "33333333-3333-4333-8333-333333333333";
+    const pending = b2.buildPendingChannelImageKey(pId, "banner", fId, "image/webp");
+    expect(pending).toBe(`channel-images/pending/${pId}/banner/${fId}.webp`);
+    expect(b2.resolveVerifiedChannelImageDestination(pending, pId, "banner")).toBe(
+      `channel-images/${pId}/banner/${fId}.webp`,
+    );
+    expect(b2.resolveVerifiedChannelImageDestination(pending, pId, "avatar")).toBeNull();
+    expect(
+      b2.resolveVerifiedChannelImageDestination(
+        `channel-images/pending/${pId}/banner/../evil.webp`,
+        pId,
+        "banner",
+      ),
+    ).toBeNull();
+
+    mockSend.mockResolvedValueOnce({
+      Body: {
+        transformToByteArray: async () =>
+          new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4, 5, 6, 7, 8, 9]),
+      },
+    });
+    const bytes = await b2.readStorageObjectHeaderBytes(pending, 12);
+    expect(bytes).toHaveLength(12);
+    expect(bytes[0]).toBe(0xff);
+    expect(bytes[1]).toBe(0xd8);
+    expect(bytes[2]).toBe(0xff);
+  });
 });

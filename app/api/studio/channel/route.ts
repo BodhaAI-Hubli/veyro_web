@@ -20,6 +20,19 @@ export async function PATCH(request: Request) {
       ? (body as Record<string, unknown>)
       : null;
 
+  if (
+    record &&
+    (Object.prototype.hasOwnProperty.call(record, "avatar_url") ||
+      Object.prototype.hasOwnProperty.call(record, "banner_url") ||
+      Object.prototype.hasOwnProperty.call(record, "avatar_storage_key") ||
+      Object.prototype.hasOwnProperty.call(record, "banner_storage_key"))
+  ) {
+    return NextResponse.json(
+      { error: "Channel images must be uploaded through the image uploader." },
+      { status: 400 },
+    );
+  }
+
   const hasLocalDefaults =
     record !== null &&
     (Object.prototype.hasOwnProperty.call(record, "area") ||

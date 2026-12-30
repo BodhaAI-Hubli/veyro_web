@@ -1,6 +1,7 @@
 export type {
   Channel,
   ChannelDefaults,
+  ChannelImageKind,
   ChannelSummary,
   ChannelViewerState,
   ChannelWithOwner,

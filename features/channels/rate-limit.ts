@@ -83,3 +83,44 @@ export function checkSubscriptionRateLimit(
 export function resetSubscriptionRateLimitsForTests(): void {
   SUBSCRIPTION_RATE_LIMIT_MAP.clear();
 }
+
+export const CHANNEL_IMAGE_LIMIT_PER_MINUTE = 15;
+export const CHANNEL_IMAGE_LIMIT_PER_DAY = 60;
+
+/**
+ * In-memory fixed-window rate limiter per server instance for channel avatar/banner
+ * upload signing and completion (15/min, 60/day per user).
+ * NOTE: Must be moved to a shared store (e.g. Redis) before multi-instance launch.
+ */
+export function checkChannelImageRateLimit(
+  userId: string,
+  now = Date.now(),
+): { allowed: true } | { allowed: false; message: string } {
+  const minuteAllowed = consumeWindow(
+    `chimg:min:${userId}`,
+    CHANNEL_IMAGE_LIMIT_PER_MINUTE,
+    MINUTE_WINDOW_MS,
+    now,
+  );
+  if (!minuteAllowed) {
+    return {
+      allowed: false,
+      message: "Too many image uploads. Please wait a minute and try again.",
+    };
+  }
+
+  const dayAllowed = consumeWindow(
+    `chimg:day:${userId}`,
+    CHANNEL_IMAGE_LIMIT_PER_DAY,
+    DAY_WINDOW_MS,
+    now,
+  );
+  if (!dayAllowed) {
+    return {
+      allowed: false,
+      message: "Daily channel image upload limit reached. Please try again tomorrow.",
+    };
+  }
+
+  return { allowed: true };
+}
