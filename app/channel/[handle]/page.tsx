@@ -1,30 +1,48 @@
 import type { Metadata } from "next";
-import Image from "next/image";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { Video } from "lucide-react";
+import ChannelAboutTab from "@/components/channels/ChannelAboutTab";
+import ChannelHeader from "@/components/channels/ChannelHeader";
+import ChannelHomeTab from "@/components/channels/ChannelHomeTab";
+import ChannelShortsTab from "@/components/channels/ChannelShortsTab";
 import ChannelSkeleton from "@/components/channels/ChannelSkeleton";
+import ChannelTabs from "@/components/channels/ChannelTabs";
+import ChannelVideosTab from "@/components/channels/ChannelVideosTab";
 import SubscribeButton from "@/components/channels/SubscribeButton";
-import VideoCard from "@/components/home/VideoCard";
+import Footer from "@/components/layout/Footer";
 import Header from "@/components/layout/Header";
 import MobileBottomNav from "@/components/layout/MobileBottomNav";
 import Sidebar from "@/components/layout/Sidebar";
-import Footer from "@/components/layout/Footer";
-import { Avatar, EmptyState } from "@/components/ui";
+import {
+  CHANNEL_PAGE_SIZE,
+  getChannelHomeShelves,
+  getChannelStats,
+  getChannelTabVideos,
+  normalizeChannelTab,
+  normalizeChannelVideoSort,
+} from "@/features/channels/channel-v2";
 import {
   getChannelByHandle,
-  getChannelVideos,
   getChannelViewerState,
 } from "@/features/channels/service";
-import { formatSubscribers } from "@/features/videos";
 
 type ChannelPageProps = {
   params: Promise<{ handle: string }>;
+  searchParams?: Promise<{
+    tab?: string | string[];
+    sort?: string | string[];
+    q?: string | string[];
+    page?: string | string[];
+  }>;
 };
+
+function firstParam(raw?: string | string[]): string {
+  return (Array.isArray(raw) ? raw[0] : raw)?.trim() ?? "";
+}
 
 export async function generateMetadata({
   params,
-}: ChannelPageProps): Promise<Metadata> {
+}: Pick<ChannelPageProps, "params">): Promise<Metadata> {
   const { handle } = await params;
   const channel = await getChannelByHandle(handle);
 
@@ -49,10 +67,16 @@ export async function generateMetadata({
       type: "profile",
       images: ogImage ? [{ url: ogImage }] : undefined,
     },
+    twitter: {
+      card: ogImage ? "summary_large_image" : "summary",
+      title: `${channel.channel_name} (@${channel.handle})`,
+      description,
+      images: ogImage ? [ogImage] : undefined,
+    },
   };
 }
 
-export default function ChannelPage({ params }: ChannelPageProps) {
+export default function ChannelPage({ params, searchParams }: ChannelPageProps) {
   return (
     <main className="flex min-h-screen flex-col bg-veyro-bg pb-[calc(4rem+env(safe-area-inset-bottom))] text-white lg:pb-0">
       <Header />
@@ -63,7 +87,7 @@ export default function ChannelPage({ params }: ChannelPageProps) {
         <section className="flex min-w-0 flex-1 flex-col">
           <div className="mx-auto w-full max-w-container flex-1 px-4 py-5 sm:px-6 lg:px-8">
             <Suspense fallback={<ChannelSkeleton />}>
-              <ChannelContent params={params} />
+              <ChannelContent params={params} searchParams={searchParams} />
             </Suspense>
           </div>
 
@@ -99,66 +123,31 @@ async function ChannelSubscribeAction({
   );
 }
 
-async function ChannelContent({ params }: ChannelPageProps) {
-  const { handle } = await params;
-  const channel = await getChannelByHandle(handle);
+async function ChannelContent({ params, searchParams }: ChannelPageProps) {
+  const [{ handle }, resolvedSearch] = await Promise.all([
+    params,
+    searchParams ?? Promise.resolve(undefined),
+  ]);
 
+  const channel = await getChannelByHandle(handle);
   if (!channel) {
     notFound();
   }
 
-  const { videos, loadError } = await getChannelVideos(channel.id, 24);
-  const videoCountLabel = `${videos.length} ${
-    videos.length === 1 ? "video" : "videos"
-  }`;
+  const activeTab = normalizeChannelTab(resolvedSearch?.tab);
+  const sort = normalizeChannelVideoSort(resolvedSearch?.sort);
+  const search = firstParam(resolvedSearch?.q);
+  const rawPage = Number.parseInt(firstParam(resolvedSearch?.page) || "1", 10);
+  const page = Number.isFinite(rawPage) && rawPage > 0 ? rawPage : 1;
+
+  const stats = await getChannelStats(channel.id);
 
   return (
-    <div className="space-y-8">
-      {/* Banner */}
-      <div className="relative h-36 w-full overflow-hidden rounded-card border border-white/[0.07] bg-gradient-to-br from-veyro-surface via-veyro-surface-alt to-veyro-coral/25 sm:h-48 lg:h-56">
-        {channel.banner_url && (
-          <Image
-            src={channel.banner_url}
-            alt={`${channel.channel_name} banner`}
-            fill
-            sizes="(max-width: 1280px) 100vw, 1280px"
-            unoptimized
-            className="object-cover"
-          />
-        )}
-      </div>
-
-      {/* Channel header */}
-      <div className="flex flex-col gap-4 border-b border-white/[0.07] pb-6 sm:flex-row sm:items-center">
-        <Avatar
-          src={channel.avatar_url}
-          alt={`${channel.channel_name} avatar`}
-          name={channel.channel_name}
-          size="xl"
-          ring
-        />
-
-        <div className="min-w-0 flex-1">
-          <h1 className="truncate text-2xl font-bold text-white sm:text-3xl">
-            {channel.channel_name}
-          </h1>
-
-          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-veyro-muted">
-            <span>@{channel.handle}</span>
-            <span aria-hidden="true">·</span>
-            <span>{formatSubscribers(channel.subscriber_count)}</span>
-            <span aria-hidden="true">·</span>
-            <span>{videoCountLabel}</span>
-          </div>
-
-          {channel.description && (
-            <p className="mt-3 max-w-2xl whitespace-pre-line text-sm leading-6 text-slate-300">
-              {channel.description}
-            </p>
-          )}
-        </div>
-
-        <div className="shrink-0">
+    <div className="space-y-6">
+      <ChannelHeader
+        channel={channel}
+        stats={stats}
+        subscribeSlot={
           <Suspense fallback={<div className="h-9 w-28" aria-hidden="true" />}>
             <ChannelSubscribeAction
               channelId={channel.id}
@@ -166,38 +155,127 @@ async function ChannelContent({ params }: ChannelPageProps) {
               subscriberCount={channel.subscriber_count}
             />
           </Suspense>
-        </div>
-      </div>
+        }
+      />
 
-      {/* Channel videos */}
-      <section aria-label="Channel videos" className="space-y-5">
-        <h2 className="text-lg font-bold text-white">Videos</h2>
+      <ChannelTabs handle={channel.handle} activeTab={activeTab} />
 
-        {loadError ? (
-          <EmptyState
-            title="Unable to load videos"
-            message="This channel's videos could not be loaded right now. Please try again later."
+      <div className="pt-1">
+        {activeTab === "home" && (
+          <ChannelHomeContent
+            channelId={channel.id}
+            handle={channel.handle}
+            channelName={channel.channel_name}
+            featuredVideoId={channel.featured_video_id}
           />
-        ) : videos.length === 0 ? (
-          <EmptyState
-            icon={
-              <Video
-                size={24}
-                className="text-veyro-muted"
-                aria-hidden="true"
-              />
-            }
-            title="No videos yet"
-            message={`${channel.channel_name} hasn't published any public videos yet.`}
-          />
-        ) : (
-          <div className="grid grid-cols-1 gap-x-5 gap-y-8 min-[480px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
-            {videos.map((video) => (
-              <VideoCard key={video.id} video={video} />
-            ))}
-          </div>
         )}
-      </section>
+
+        {activeTab === "videos" && (
+          <ChannelVideosContent
+            channelId={channel.id}
+            handle={channel.handle}
+            channelName={channel.channel_name}
+            sort={sort}
+            search={search}
+            page={page}
+          />
+        )}
+
+        {activeTab === "shorts" && (
+          <ChannelShortsContent
+            channelId={channel.id}
+            handle={channel.handle}
+            channelName={channel.channel_name}
+            page={page}
+          />
+        )}
+
+        {activeTab === "about" && (
+          <ChannelAboutTab channel={channel} stats={stats} />
+        )}
+      </div>
     </div>
+  );
+}
+
+async function ChannelHomeContent({
+  channelId,
+  handle,
+  channelName,
+  featuredVideoId,
+}: {
+  channelId: string;
+  handle: string;
+  channelName: string;
+  featuredVideoId?: string | null;
+}) {
+  const shelves = await getChannelHomeShelves(channelId, featuredVideoId);
+  return (
+    <ChannelHomeTab
+      handle={handle}
+      channelName={channelName}
+      shelves={shelves}
+    />
+  );
+}
+
+async function ChannelVideosContent({
+  channelId,
+  handle,
+  channelName,
+  sort,
+  search,
+  page,
+}: {
+  channelId: string;
+  handle: string;
+  channelName: string;
+  sort: ReturnType<typeof normalizeChannelVideoSort>;
+  search: string;
+  page: number;
+}) {
+  const result = await getChannelTabVideos(channelId, {
+    kind: "videos",
+    sort,
+    search,
+    page,
+    pageSize: CHANNEL_PAGE_SIZE,
+  });
+
+  return (
+    <ChannelVideosTab
+      handle={handle}
+      channelName={channelName}
+      sort={sort}
+      search={search}
+      result={result}
+    />
+  );
+}
+
+async function ChannelShortsContent({
+  channelId,
+  handle,
+  channelName,
+  page,
+}: {
+  channelId: string;
+  handle: string;
+  channelName: string;
+  page: number;
+}) {
+  const result = await getChannelTabVideos(channelId, {
+    kind: "shorts",
+    sort: "latest",
+    page,
+    pageSize: CHANNEL_PAGE_SIZE,
+  });
+
+  return (
+    <ChannelShortsTab
+      handle={handle}
+      channelName={channelName}
+      result={result}
+    />
   );
 }

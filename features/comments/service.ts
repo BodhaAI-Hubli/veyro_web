@@ -519,3 +519,158 @@ export async function deleteVideoComment(
     return { status: "error", message: "Could not delete comment right now." };
   }
 }
+
+export interface CreatorStudioCommentItem {
+  id: string;
+  videoId: string;
+  videoTitle: string;
+  commentsEnabled: boolean;
+  body: string;
+  createdAt: string;
+  author: CommentAuthor;
+  isOwnComment: boolean;
+}
+
+export interface CreatorStudioVideoOption {
+  id: string;
+  title: string;
+}
+
+export interface ListCreatorCommentsResult {
+  status: "ok" | "unauthenticated" | "no_channel" | "error";
+  comments: CreatorStudioCommentItem[];
+  videos: CreatorStudioVideoOption[];
+  activeVideoId: string | null;
+  page: number;
+  pageSize: number;
+  hasMore: boolean;
+}
+
+/**
+ * List comments across all videos owned by the signed-in creator (requires
+ * `comments_select_video_owner` policy on live DB to include videos where
+ * `comments_enabled = false`). Page size capped at 20.
+ */
+export async function listCreatorVideoComments(options?: {
+  videoId?: string | null;
+  page?: number | string | null;
+  pageSize?: number | string | null;
+}): Promise<ListCreatorCommentsResult> {
+  const page = clampCommentPage(options?.page);
+  const pageSize = clampCommentPageSize(options?.pageSize);
+  const empty = (
+    status: "unauthenticated" | "no_channel" | "error",
+  ): ListCreatorCommentsResult => ({
+    status,
+    comments: [],
+    videos: [],
+    activeVideoId: null,
+    page: 1,
+    pageSize,
+    hasMore: false,
+  });
+
+  const { userId } = await auth();
+  if (!userId) return empty("unauthenticated");
+
+  try {
+    const supabase = await createServerSupabaseClient();
+    const { data: profile } = await supabase
+      .from("profiles")
+      .select("id")
+      .eq("clerk_user_id", userId)
+      .maybeSingle();
+
+    const profileId = (profile as { id?: string } | null)?.id;
+    if (!profileId) return empty("no_channel");
+
+    const { data: ownedVideos, error: videosError } = await supabase
+      .from("videos")
+      .select("id, title, comments_enabled")
+      .eq("profile_id", profileId)
+      .order("created_at", { ascending: false })
+      .limit(100);
+
+    if (videosError) {
+      console.error("[VEYRO] Creator videos lookup for comments failed:", videosError.message);
+      return empty("error");
+    }
+
+    const typedVideos = (ownedVideos ?? []) as Array<{
+      id: string;
+      title: string;
+      comments_enabled?: boolean | null;
+    }>;
+
+    if (typedVideos.length === 0) {
+      return {
+        status: "ok",
+        comments: [],
+        videos: [],
+        activeVideoId: null,
+        page: 1,
+        pageSize,
+        hasMore: false,
+      };
+    }
+
+    const videoMap = new Map(typedVideos.map((v) => [v.id, v]));
+    const requestedVideoId = options?.videoId?.trim() ?? "";
+    const activeVideoId =
+      isUuid(requestedVideoId) && videoMap.has(requestedVideoId)
+        ? requestedVideoId
+        : null;
+
+    const targetVideoIds = activeVideoId
+      ? [activeVideoId]
+      : typedVideos.map((v) => v.id);
+
+    const from = (page - 1) * pageSize;
+    const to = from + pageSize;
+
+    const { data: rows, error: listError } = await supabase
+      .from("comments")
+      .select("id, video_id, profile_id, body, created_at")
+      .in("video_id", targetVideoIds)
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
+      .range(from, to);
+
+    if (listError) {
+      console.error("[VEYRO] Creator studio comments query failed:", listError.message);
+      return empty("error");
+    }
+
+    const allRows = (rows ?? []) as CommentRow[];
+    const hasMore = allRows.length > pageSize;
+    const pageRows = allRows.slice(0, pageSize);
+    const authorMap = await resolveAuthorMap(pageRows.map((r) => r.profile_id));
+
+    const comments: CreatorStudioCommentItem[] = pageRows.map((row) => {
+      const vid = videoMap.get(row.video_id);
+      return {
+        id: row.id,
+        videoId: row.video_id,
+        videoTitle: vid?.title ?? "Video",
+        commentsEnabled: vid?.comments_enabled !== false,
+        body: row.body,
+        createdAt: row.created_at,
+        author: authorMap.get(row.profile_id) ?? FALLBACK_AUTHOR,
+        isOwnComment: row.profile_id === profileId,
+      };
+    });
+
+    return {
+      status: "ok",
+      comments,
+      videos: typedVideos.map((v) => ({ id: v.id, title: v.title })),
+      activeVideoId,
+      page,
+      pageSize,
+      hasMore,
+    };
+  } catch (error) {
+    console.error("[VEYRO] listCreatorVideoComments failed:", error);
+    return empty("error");
+  }
+}

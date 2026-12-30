@@ -23,6 +23,7 @@ import type {
   UpdateChannelDefaultsResult,
   UpdateChannelRegionResult,
 } from "./types";
+import { resolveChannelImages } from "./image-url";
 
 function normalizeChannelHandle(rawHandle: string): string {
   let decoded = rawHandle;
@@ -52,17 +53,36 @@ export async function getChannelByHandle(
   const { data, error } = await publicSupabase
     .from("channels")
     .select(
-      "id, profile_id, channel_name, handle, description, avatar_url, banner_url, subscriber_count, region",
+      "id, profile_id, channel_name, handle, description, avatar_url, banner_url, avatar_storage_key, banner_storage_key, subscriber_count, region, area, primary_category, is_verified_local, featured_video_id, created_at",
     )
     .eq("handle", normalized)
     .maybeSingle();
 
   if (error) {
+    if (error.code === "42703") {
+      const fallback = await publicSupabase
+        .from("channels")
+        .select(
+          "id, profile_id, channel_name, handle, description, avatar_url, banner_url, subscriber_count, region, area, primary_category, is_verified_local, created_at",
+        )
+        .eq("handle", normalized)
+        .maybeSingle();
+
+      if (fallback.error) {
+        console.error("VEYRO channel lookup failed:", fallback.error.message);
+        return null;
+      }
+
+      if (!fallback.data) return null;
+      return resolveChannelImages(fallback.data as Channel);
+    }
+
     console.error("VEYRO channel lookup failed:", error.message);
     return null;
   }
 
-  return (data as Channel | null) ?? null;
+  if (!data) return null;
+  return resolveChannelImages(data as Channel);
 }
 
 /**
@@ -205,11 +225,19 @@ export async function updateChannelDefaults(
     return { status: "invalid", message: "Invalid channel defaults payload." };
   }
 
-  const input = rawInput as {
-    region?: unknown;
-    area?: unknown;
-    primary_category?: unknown;
-  };
+  const input = rawInput as Record<string, unknown>;
+
+  if (
+    Object.prototype.hasOwnProperty.call(input, "avatar_url") ||
+    Object.prototype.hasOwnProperty.call(input, "banner_url") ||
+    Object.prototype.hasOwnProperty.call(input, "avatar_storage_key") ||
+    Object.prototype.hasOwnProperty.call(input, "banner_storage_key")
+  ) {
+    return {
+      status: "invalid",
+      message: "Channel images must be uploaded through the image uploader.",
+    };
+  }
 
   const regionResult =
     input.region !== undefined

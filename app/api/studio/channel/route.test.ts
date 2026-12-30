@@ -142,6 +142,18 @@ describe("PATCH /api/studio/channel", () => {
       primary_category: "food-street-eats",
     });
   });
+
+  it("rejects arbitrary external avatar_url or banner_url with 400", async () => {
+    const res = await patchChannel(
+      new Request("http://localhost/api/studio/channel", {
+        method: "PATCH",
+        body: JSON.stringify({ avatar_url: "https://evil.example/x.jpg" }),
+      }),
+    );
+    expect(res.status).toBe(400);
+    expect(mockUpdateChannelDefaults).not.toHaveBeenCalled();
+    expect(mockUpdateChannelRegion).not.toHaveBeenCalled();
+  });
 });
 
 describe("POST /api/studio/upload/initialize region validation", () => {

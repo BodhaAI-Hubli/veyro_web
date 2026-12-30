@@ -3,7 +3,7 @@ import type { FeedVideo, PublicVideoRow } from "./types";
 import { toFeedVideo } from "./utils";
 
 export const PUBLIC_VIDEO_FEED_SELECT =
-  "id, channel_id, title, status, visibility, description, category, language, region, tags, thumbnail_url, thumbnail_storage_key, duration_seconds, is_short, created_at, view_count, like_count, channels(channel_name, handle, avatar_url)";
+  "id, channel_id, title, status, visibility, description, category, language, region, tags, thumbnail_url, thumbnail_storage_key, duration_seconds, is_short, created_at, view_count, like_count, channels!channel_id(channel_name, handle, avatar_url)";
 
 function getPublicMediaBaseUrl(): string | null {
   const baseUrl = process.env.NEXT_PUBLIC_MEDIA_BASE_URL?.trim();

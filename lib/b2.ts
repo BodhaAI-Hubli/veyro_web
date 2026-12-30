@@ -48,6 +48,10 @@ export const MAX_VIDEO_SIZE = 100 * 1024 * 1024; // 100MB per MVP budget rule
 export const MULTIPART_PART_SIZE = 5 * 1024 * 1024; // 5MB parts (B2 S3 minimum)
 export const MAX_MULTIPART_PARTS = 10000;
 export const MAX_THUMBNAIL_SIZE = 2 * 1024 * 1024; // 2MB per budget/thumbnail decision
+export const MAX_AVATAR_SIZE = 2 * 1024 * 1024; // 2MB channel avatar limit
+export const MAX_BANNER_SIZE = 4 * 1024 * 1024; // 4MB channel banner limit
+
+export type ChannelImageKind = "avatar" | "banner";
 
 const ALLOWED_VIDEO_TYPES = ["video/mp4"];
 export const ALLOWED_THUMBNAIL_TYPES = [
@@ -64,6 +68,38 @@ const THUMBNAIL_EXTENSION_MAP: Record<string, string> = {
 
 const THUMBNAIL_FILENAME_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(jpg|png|webp)$/i;
+
+export function getMaxChannelImageSize(kind: ChannelImageKind): number {
+  return kind === "avatar" ? MAX_AVATAR_SIZE : MAX_BANNER_SIZE;
+}
+
+export function buildPendingChannelImageKey(
+  profileId: string,
+  kind: ChannelImageKind,
+  fileId: string,
+  contentType: string,
+): string {
+  const ext = getThumbnailExtension(contentType);
+  return `channel-images/pending/${profileId}/${kind}/${fileId}.${ext}`;
+}
+
+export function resolveVerifiedChannelImageDestination(
+  pendingKey: string,
+  profileId: string,
+  kind: ChannelImageKind,
+): string | null {
+  const expectedPrefix = `channel-images/pending/${profileId}/${kind}/`;
+  if (!pendingKey.startsWith(expectedPrefix)) {
+    return null;
+  }
+
+  const filename = pendingKey.slice(expectedPrefix.length);
+  if (!THUMBNAIL_FILENAME_PATTERN.test(filename)) {
+    return null;
+  }
+
+  return `channel-images/${profileId}/${kind}/${filename}`;
+}
 
 // ========================================================
 // VALIDATION
@@ -511,4 +547,63 @@ export async function createThumbnailPlaybackUrl(storageKey: string) {
   );
 
   return rewritePresignedUrlForProxy(signedUrl, "playback");
+}
+
+// ========================================================
+// 9. CHANNEL IMAGE UPLOAD, MAGIC-BYTE READ, PROMOTION & PLAYBACK
+//    (Does not modify video multipart upload code.)
+// ========================================================
+
+export async function createChannelImageUploadUrl(
+  storageKey: string,
+  contentType: string,
+) {
+  return createThumbnailUploadUrl(storageKey, contentType);
+}
+
+export async function verifyChannelImageObject(storageKey: string) {
+  return headStorageObject(storageKey);
+}
+
+/** Read up to the first `byteCount` bytes of a stored object for magic-byte inspection. */
+export async function readStorageObjectHeaderBytes(
+  storageKey: string,
+  byteCount = 12,
+): Promise<Uint8Array> {
+  validateStorageKey(storageKey);
+  const safeCount = Math.max(4, Math.min(64, Math.floor(byteCount)));
+
+  const result = await s3.send(
+    new GetObjectCommand({
+      Bucket: bucket,
+      Key: storageKey,
+      Range: `bytes=0-${safeCount - 1}`,
+    }),
+  );
+
+  if (!result.Body) {
+    return new Uint8Array(0);
+  }
+
+  const body = result.Body as {
+    transformToByteArray?: () => Promise<Uint8Array>;
+  };
+
+  if (typeof body.transformToByteArray === "function") {
+    const bytes = await body.transformToByteArray();
+    return bytes.slice(0, safeCount);
+  }
+
+  return new Uint8Array(0);
+}
+
+export async function promoteChannelImageObject(
+  pendingKey: string,
+  destinationKey: string,
+) {
+  return promoteThumbnailObject(pendingKey, destinationKey);
+}
+
+export async function createChannelImagePlaybackUrl(storageKey: string) {
+  return createThumbnailPlaybackUrl(storageKey);
 }

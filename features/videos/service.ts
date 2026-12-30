@@ -57,7 +57,7 @@ import {
 } from "./utils";
 
 export const WATCH_VIDEO_SELECT =
-  "id, title, status, visibility, description, category, language, region, tags, thumbnail_url, thumbnail_storage_key, duration_seconds, is_short, width, height, created_at, view_count, like_count, comment_count, comments_enabled, profile_id, channel_id, storage_key, channels(channel_name, handle, avatar_url, subscriber_count)";
+  "id, title, status, visibility, description, category, language, region, tags, thumbnail_url, thumbnail_storage_key, duration_seconds, is_short, width, height, created_at, view_count, like_count, comment_count, comments_enabled, profile_id, channel_id, storage_key, channels!channel_id(channel_name, handle, avatar_url, subscriber_count)";
 
 function escapeIlikeTerm(term: string): string {
   return term.replace(/[\\%_]/g, (char) => `\\${char}`);
@@ -992,7 +992,7 @@ async function checkViewerWatchHistoryState(
 }
 
 const CREATOR_VIDEO_SELECT =
-  "id, profile_id, channel_id, title, description, category, language, region, tags, audience, visibility, comments_enabled, status, processing_error, thumbnail_url, thumbnail_storage_key, file_size_bytes, view_count, like_count, comment_count, created_at, updated_at, channels(channel_name, handle, avatar_url)";
+  "id, profile_id, channel_id, title, description, category, language, region, tags, audience, visibility, comments_enabled, status, processing_error, thumbnail_url, thumbnail_storage_key, file_size_bytes, view_count, like_count, comment_count, created_at, updated_at, channels!channel_id(channel_name, handle, avatar_url)";
 
 const EMPTY_STATUS_COUNTS: CreatorVideosStatusCounts = {
   total: 0,
@@ -1456,7 +1456,7 @@ export async function deleteVideo(videoId: string): Promise<DeleteVideoResult> {
   const { data: targetRow, error: targetError } = await supabase
     .from("videos")
     .select(
-      "id, channel_id, storage_key, thumbnail_storage_key, channels(handle)",
+      "id, channel_id, storage_key, thumbnail_storage_key, channels!channel_id(handle)",
     )
     .eq("id", normalizedId)
     .eq("profile_id", profileId)
