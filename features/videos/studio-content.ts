@@ -1,4 +1,5 @@
 import { auth } from "@clerk/nextjs/server";
+import { notifySubscribersOnPublish } from "@/features/notifications/service";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { getCreatorDislikeCountsMap } from "./engagement";
 import { resolvePublicThumbnailUrl } from "./hydration";
@@ -348,7 +349,7 @@ export async function bulkUpdateVideoVisibility(
       .update({ visibility })
       .eq("profile_id", profileId)
       .in("id", cleanIds)
-      .select("id, channel_id, channels!channel_id(handle)");
+      .select("id, channel_id, status, channels!channel_id(handle)");
 
     if (error) {
       console.error("[VEYRO] Bulk visibility update failed:", error.message);
@@ -358,10 +359,14 @@ export async function bulkUpdateVideoVisibility(
     const rows = (updatedRows ?? []) as Array<{
       id: string;
       channel_id: string;
+      status?: string | null;
       channels?: { handle?: string | null } | Array<{ handle?: string | null }> | null;
     }>;
 
     for (const row of rows) {
+      if (visibility === "public" && row.status === "ready") {
+        await notifySubscribersOnPublish(row.id, supabase);
+      }
       const ch = Array.isArray(row.channels) ? row.channels[0] : row.channels;
       revalidateVideoCaches({
         videoId: row.id,
