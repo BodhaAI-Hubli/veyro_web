@@ -121,6 +121,146 @@ CREATE POLICY comments_select_video_owner ON public.comments
     )
   );
 
+-- Allow video owners to report abusive comments even when comments_enabled = false
+-- (non-owners still require comments_enabled = true).
+CREATE OR REPLACE FUNCTION public.submit_report(
+  p_target_type text,
+  p_target_id uuid,
+  p_reason text,
+  p_note text DEFAULT ''
+)
+RETURNS uuid
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO 'public', 'pg_temp'
+AS $function$
+DECLARE
+  v_profile_id uuid;
+  v_clean_type text;
+  v_clean_reason text;
+  v_clean_note text;
+  v_video record;
+  v_comment record;
+  v_video_id uuid;
+  v_comment_id uuid;
+  v_report_id uuid;
+BEGIN
+  v_profile_id := public.current_profile_id();
+  IF v_profile_id IS NULL THEN
+    RAISE EXCEPTION 'Complete your profile before submitting a report'
+      USING ERRCODE = '42501';
+  END IF;
+
+  v_clean_type := lower(trim(COALESCE(p_target_type, '')));
+  IF v_clean_type NOT IN ('video', 'comment') THEN
+    RAISE EXCEPTION 'Invalid report target type'
+      USING ERRCODE = '22023';
+  END IF;
+
+  v_clean_reason := lower(trim(COALESCE(p_reason, '')));
+  IF v_clean_reason NOT IN (
+    'spam',
+    'harassment',
+    'hate',
+    'sexual_content',
+    'violence',
+    'copyright',
+    'other'
+  ) THEN
+    RAISE EXCEPTION 'Invalid report reason'
+      USING ERRCODE = '22023';
+  END IF;
+
+  v_clean_note := trim(COALESCE(p_note, ''));
+  IF char_length(v_clean_note) > 500 THEN
+    RAISE EXCEPTION 'Report note must be 500 characters or less'
+      USING ERRCODE = '22023';
+  END IF;
+
+  IF p_target_id IS NULL THEN
+    RAISE EXCEPTION 'Target ID is required'
+      USING ERRCODE = '22023';
+  END IF;
+
+  IF v_clean_type = 'video' THEN
+    SELECT v.id, v.profile_id, v.status, v.visibility
+    INTO v_video
+    FROM public.videos v
+    WHERE v.id = p_target_id;
+
+    IF NOT FOUND OR v_video.status <> 'ready' THEN
+      RAISE EXCEPTION 'Target video not found'
+        USING ERRCODE = 'P0002';
+    END IF;
+
+    IF v_video.profile_id = v_profile_id THEN
+      RAISE EXCEPTION 'You cannot report your own video'
+        USING ERRCODE = '22023';
+    END IF;
+
+    IF v_video.visibility NOT IN ('public', 'unlisted') THEN
+      RAISE EXCEPTION 'Target video not found'
+        USING ERRCODE = 'P0002';
+    END IF;
+
+    v_video_id := v_video.id;
+    v_comment_id := NULL;
+  ELSE
+    SELECT c.id, c.profile_id, c.video_id, v.profile_id AS video_owner_id, v.status, v.visibility, v.comments_enabled
+    INTO v_comment
+    FROM public.comments c
+    JOIN public.videos v ON v.id = c.video_id
+    WHERE c.id = p_target_id;
+
+    IF NOT FOUND
+       OR v_comment.status <> 'ready'
+       OR (
+         v_comment.video_owner_id <> v_profile_id
+         AND (
+           v_comment.visibility NOT IN ('public', 'unlisted')
+           OR v_comment.comments_enabled = false
+         )
+       ) THEN
+      RAISE EXCEPTION 'Target comment not found'
+        USING ERRCODE = 'P0002';
+    END IF;
+
+    IF v_comment.profile_id = v_profile_id THEN
+      RAISE EXCEPTION 'You cannot report your own comment'
+        USING ERRCODE = '22023';
+    END IF;
+
+    v_comment_id := v_comment.id;
+    v_video_id := v_comment.video_id;
+  END IF;
+
+  INSERT INTO public.reports (
+    reporter_profile_id,
+    target_type,
+    target_id,
+    video_id,
+    comment_id,
+    reason,
+    note
+  )
+  VALUES (
+    v_profile_id,
+    v_clean_type,
+    p_target_id,
+    v_video_id,
+    v_comment_id,
+    v_clean_reason,
+    v_clean_note
+  )
+  RETURNING id INTO v_report_id;
+
+  RETURN v_report_id;
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION public.submit_report(text, uuid, text, text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.submit_report(text, uuid, text, text) TO authenticated, service_role;
+
 -- =====================================================================
 -- 6. SECURITY DEFINER RPCs: channel images, dashboard summary & daily analytics
 -- =====================================================================
@@ -512,10 +652,67 @@ CREATE INDEX IF NOT EXISTS idx_likes_video_created
 --   AND grantee IN ('anon', 'authenticated')
 -- ORDER BY grantee, privilege_type, column_name;
 --
--- SELECT policyname, cmd, roles
+-- SELECT policyname, cmd, roles, qual, with_check
 -- FROM pg_policies
 -- WHERE schemaname = 'public' AND tablename = 'comments'
 -- ORDER BY policyname;
+--
+-- SELECT conname, contype, confdeltype, pg_get_constraintdef(oid)
+-- FROM pg_constraint
+-- WHERE conrelid = 'public.comments'::regclass
+-- ORDER BY conname;
+--
+-- SELECT grantee, privilege_type
+-- FROM information_schema.role_table_grants
+-- WHERE table_schema = 'public' AND table_name = 'comments'
+--   AND grantee IN ('anon', 'authenticated')
+-- ORDER BY grantee, privilege_type;
+--
+-- =====================================================================
+-- COMMENTED ROLLED-BACK TEST BLOCK (replace placeholders before running)
+-- =====================================================================
+/*
+BEGIN;
+  -- Impersonate a signed-in creator with Clerk sub = '<clerk_user_id>'
+  SET LOCAL ROLE authenticated;
+  SELECT set_config(
+    'request.jwt.claims',
+    json_build_object('sub', '<clerk_user_id>', 'role', 'authenticated')::text,
+    true
+  );
+
+  -- 1. Should FAIL (42501): direct client write to avatar_url / banner_url revoked
+  -- UPDATE public.channels SET avatar_url = 'https://evil.example/a.png' WHERE id = '<channel_id>';
+
+  -- 2. Should FAIL (42501): storage key prefix mismatch for another profile
+  -- SELECT public.set_channel_image('avatar', 'channel-images/00000000-0000-0000-0000-000000000000/avatar/11111111-1111-4111-8111-111111111111.webp');
+
+  -- 3. Should SUCCEED: valid own prefix key
+  SELECT public.set_channel_image(
+    'avatar',
+    'channel-images/<profile_id>/avatar/11111111-1111-4111-8111-111111111111.webp'
+  );
+
+  -- 4. Should FAIL (23514): featured_video_id pointing to another channel or non-public video
+  -- UPDATE public.channels SET featured_video_id = '<other_channel_or_private_video_id>' WHERE id = '<channel_id>';
+
+  -- 5. Should SUCCEED: featured_video_id pointing to own ready public video
+  UPDATE public.channels SET featured_video_id = '<own_ready_public_video_id>' WHERE id = '<channel_id>';
+
+  -- 6. Should SUCCEED: creator reads summary & daily analytics counts only
+  SELECT * FROM public.get_creator_dashboard_summary(28);
+  SELECT * FROM public.get_creator_daily_analytics(7);
+
+  -- 7. Should SUCCEED: video owner sees comments even when comments_enabled = false
+  SELECT count(*) FROM public.comments WHERE video_id = '<own_comments_disabled_video_id>';
+
+  -- 8. Should FAIL (42501): UPDATE on public.comments revoked from authenticated
+  -- UPDATE public.comments SET body = 'edited' WHERE id = '<comment_id>';
+
+  -- 9. Should SUCCEED: video owner may report another user's abusive comment even when comments_enabled = false
+  -- SELECT public.submit_report('comment', '<other_user_comment_id_on_disabled_video>', 'harassment', 'test');
+ROLLBACK;
+*/
 --
 -- SELECT proname, pg_get_function_identity_arguments(oid) AS args
 -- FROM pg_proc

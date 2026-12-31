@@ -17,6 +17,7 @@ function toRemotePattern(rawUrl?: string) {
 
 const extraRemotePatterns = [
   ...toRemotePattern(process.env.NEXT_PUBLIC_MEDIA_BASE_URL),
+  ...toRemotePattern(process.env.NEXT_PUBLIC_CHANNEL_IMAGE_BASE_URL),
   ...toRemotePattern(process.env.B2_PROXY_BASE_URL),
 ];
 

@@ -1,5 +1,12 @@
 export type DetectedImageMime = "image/jpeg" | "image/png" | "image/webp";
 
+let warnedMissingChannelImageBase = false;
+
+/** Reset warn-once flag (for unit tests only). */
+export function resetChannelImageWarningForTests(): void {
+  warnedMissingChannelImageBase = false;
+}
+
 /**
  * Inspect leading file bytes (magic bytes) to verify real image format.
  * Rejects spoofed MIME types such as HTML, SVG, scripts, or executables.
@@ -42,77 +49,85 @@ export function detectImageMimeFromMagicBytes(
   return null;
 }
 
-function getPublicMediaBaseUrl(): string | null {
-  const baseUrl = process.env.NEXT_PUBLIC_MEDIA_BASE_URL?.trim();
-  if (!baseUrl) return null;
+function getChannelImageBaseUrl(): string | null {
+  const raw = process.env.NEXT_PUBLIC_CHANNEL_IMAGE_BASE_URL?.trim();
+  if (!raw) return null;
 
   try {
-    return new URL(baseUrl).toString().replace(/\/+$/, "");
+    const parsed = new URL(raw);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+      return null;
+    }
+    return parsed.toString().replace(/\/+$/, "");
   } catch {
     return null;
   }
 }
 
-function hasB2EnvConfig(): boolean {
-  return Boolean(
-    process.env.B2_ENDPOINT &&
-      process.env.B2_REGION &&
-      process.env.B2_BUCKET_NAME &&
-      process.env.B2_KEY_ID &&
-      process.env.B2_APPLICATION_KEY,
+function warnMissingBaseUrlOnce(): void {
+  if (warnedMissingChannelImageBase) return;
+  warnedMissingChannelImageBase = true;
+  console.warn(
+    "[VEYRO] NEXT_PUBLIC_CHANNEL_IMAGE_BASE_URL is missing or invalid; channel images will fall back to initials/gradient.",
   );
 }
 
 /**
- * Resolve a channel image URL from its server-owned B2 storage key, falling
- * back to an existing legacy `*_url` (e.g. `@creator` on Supabase Storage)
- * ONLY when no storage key is set yet.
+ * Shared channel image URL builder (synchronous, zero signing, zero network calls).
+ * - When `storageKey` is present: returns `${NEXT_PUBLIC_CHANNEL_IMAGE_BASE_URL}/${key}`.
+ *   If the base URL env var is missing/invalid, logs a warning once and returns `null`
+ *   so callers render initials/gradient.
+ * - When `storageKey` is NULL/empty: falls back to the legacy `*_url` column.
  */
-export async function resolveChannelImageUrl(
+export function resolveChannelImageUrl(
   storageKey: string | null | undefined,
-  legacyUrl: string | null | undefined,
-): Promise<string | null> {
+  legacyUrl?: string | null | undefined,
+): string | null {
   const cleanKey = storageKey?.trim();
   if (cleanKey) {
-    const mediaBase = getPublicMediaBaseUrl();
-    if (mediaBase) {
-      return `${mediaBase}/${cleanKey.replace(/^\/+/, "")}`;
+    const normalizedKey = cleanKey.replace(/^\/+/, "");
+    if (!normalizedKey.startsWith("channel-images/") || normalizedKey.includes("..")) {
+      return null;
     }
 
-    if (!hasB2EnvConfig()) {
-      return legacyUrl?.trim() || null;
+    const baseUrl = getChannelImageBaseUrl();
+    if (!baseUrl) {
+      warnMissingBaseUrlOnce();
+      return null;
     }
 
-    try {
-      const { createChannelImagePlaybackUrl } = await import("@/lib/b2");
-      return await createChannelImagePlaybackUrl(cleanKey);
-    } catch (error) {
-      console.warn("[VEYRO] Channel image URL signing failed:", error);
-      return legacyUrl?.trim() || null;
-    }
+    return `${baseUrl}/${normalizedKey}`;
   }
 
   const cleanLegacy = legacyUrl?.trim();
   return cleanLegacy || null;
 }
 
-/** Resolve both avatar and banner URLs for a channel record in parallel. */
-export async function resolveChannelImages<
+/** Resolve both avatar and banner URLs for a channel record synchronously. */
+export function resolveChannelImages<
   T extends {
     avatar_url?: string | null;
     banner_url?: string | null;
     avatar_storage_key?: string | null;
     banner_storage_key?: string | null;
   },
->(row: T): Promise<T & { avatar_url: string | null; banner_url: string | null }> {
-  const [avatarUrl, bannerUrl] = await Promise.all([
-    resolveChannelImageUrl(row.avatar_storage_key, row.avatar_url),
-    resolveChannelImageUrl(row.banner_storage_key, row.banner_url),
-  ]);
-
+>(row: T): T & { avatar_url: string | null; banner_url: string | null } {
   return {
     ...row,
-    avatar_url: avatarUrl,
-    banner_url: bannerUrl,
+    avatar_url: resolveChannelImageUrl(row.avatar_storage_key, row.avatar_url),
+    banner_url: resolveChannelImageUrl(row.banner_storage_key, row.banner_url),
+  };
+}
+
+/** Resolve a channel summary object's avatar_url from avatar_storage_key synchronously. */
+export function resolveChannelAvatar<
+  T extends {
+    avatar_url?: string | null;
+    avatar_storage_key?: string | null;
+  },
+>(row: T): T & { avatar_url: string | null } {
+  return {
+    ...row,
+    avatar_url: resolveChannelImageUrl(row.avatar_storage_key, row.avatar_url),
   };
 }

@@ -159,7 +159,7 @@ export default function StudioCommentsList({
                   </span>
                 </Button>
 
-                {!comment.isOwnComment && comment.commentsEnabled && (
+                {!comment.isOwnComment && (
                   <Button
                     type="button"
                     size="sm"

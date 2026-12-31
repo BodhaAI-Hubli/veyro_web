@@ -70,6 +70,7 @@ export default function ChannelImageUploader({
         uploadUrl?: string;
         storageKey?: string;
         contentType?: string;
+        cacheControl?: string;
         error?: string;
       };
 
@@ -78,9 +79,16 @@ export default function ChannelImageUploader({
         return;
       }
 
+      const putHeaders: Record<string, string> = {
+        "Content-Type": signData.contentType || mimeType,
+      };
+      if (signData.cacheControl) {
+        putHeaders["Cache-Control"] = signData.cacheControl;
+      }
+
       const putRes = await fetch(signData.uploadUrl, {
         method: "PUT",
-        headers: { "Content-Type": signData.contentType || mimeType },
+        headers: putHeaders,
         body: file,
       });
 

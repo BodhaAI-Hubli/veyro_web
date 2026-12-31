@@ -1,7 +1,7 @@
 import { revalidatePath, revalidateTag } from "next/cache";
 import { NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
-import { deleteStorageObject, type ChannelImageKind } from "@/lib/b2";
+import { deleteChannelImageObject, type ChannelImageKind } from "@/lib/b2";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 
 function parseKind(raw: unknown): ChannelImageKind | null {
@@ -92,7 +92,7 @@ export async function DELETE(request: Request) {
     }
 
     if (typeof previousKey === "string" && previousKey.trim()) {
-      await deleteStorageObject(previousKey.trim()).catch((err) => {
+      await deleteChannelImageObject(previousKey.trim()).catch((err) => {
         console.warn("[VEYRO] Channel image delete cleanup failed:", err);
       });
     }

@@ -18,7 +18,7 @@ export const MAX_SHORTS_PAGE_SIZE = 10;
 const DEFAULT_SHORTS_PAGE_SIZE = 8;
 
 const SHORTS_FEED_SELECT =
-  "id, title, status, visibility, description, category, language, region, tags, thumbnail_url, thumbnail_storage_key, created_at, view_count, like_count, comment_count, comments_enabled, profile_id, channel_id, storage_key, duration_seconds, is_short, width, height, channels!channel_id(channel_name, handle, avatar_url, subscriber_count)";
+  "id, title, status, visibility, description, category, language, region, tags, thumbnail_url, thumbnail_storage_key, created_at, view_count, like_count, comment_count, comments_enabled, profile_id, channel_id, storage_key, duration_seconds, is_short, width, height, channels!channel_id(channel_name, handle, avatar_url, avatar_storage_key, subscriber_count)";
 
 interface ShortDbRow extends PublicVideoRow {
   profile_id: string;

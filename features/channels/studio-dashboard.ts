@@ -70,16 +70,27 @@ export async function getCreatorDashboardExtras(): Promise<CreatorDashboardExtra
       .eq("profile_id", profileId)
       .maybeSingle();
 
-    const channelRow =
-      channelRes.error?.code === "42703"
-        ? (
-            await supabase
-              .from("channels")
-              .select("id, avatar_url, area")
-              .eq("profile_id", profileId)
-              .maybeSingle()
-          ).data
-        : channelRes.data;
+    let channelRow: unknown = channelRes.data;
+    if (channelRes.error?.code === "42703") {
+      // Fallback 1: tolerate missing avatar_storage_key (20261229).
+      const fallback20261228 = await supabase
+        .from("channels")
+        .select("id, avatar_url, area")
+        .eq("profile_id", profileId)
+        .maybeSingle();
+
+      if (!fallback20261228.error) {
+        channelRow = fallback20261228.data;
+      } else if (fallback20261228.error.code === "42703") {
+        // Fallback 2: tolerate missing area (20261228).
+        const baseFallback = await supabase
+          .from("channels")
+          .select("id, avatar_url")
+          .eq("profile_id", profileId)
+          .maybeSingle();
+        channelRow = baseFallback.data;
+      }
+    }
 
     const typedChannel = channelRow as {
       id?: string;
@@ -90,7 +101,7 @@ export async function getCreatorDashboardExtras(): Promise<CreatorDashboardExtra
 
     if (!typedChannel?.id) return fallback;
 
-    const avatarUrl = await resolveChannelImageUrl(
+    const avatarUrl = resolveChannelImageUrl(
       typedChannel.avatar_storage_key,
       typedChannel.avatar_url,
     );

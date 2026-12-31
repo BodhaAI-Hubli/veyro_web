@@ -4,9 +4,12 @@ This document details the configuration required for the Backblaze B2 bucket pow
 
 ---
 
-## 1. Bucket Configuration
+## 1. Bucket Configuration (Two Separate Buckets)
 
-- **Bucket Type**: Private or Public depending on CDN deployment.
+- **Private Media Bucket (`B2_BUCKET_NAME`)**: Stores **videos** (`videos/*`) and **video thumbnails** (`thumbnails/*`) only. Keep this bucket **Private**.
+- **Public Channel Image Bucket (`B2_PUBLIC_BUCKET_NAME`)**: Stores **channel avatars and banners** (`channel-images/*`) only. Set this bucket to **Public** and expose it through `NEXT_PUBLIC_CHANNEL_IMAGE_BASE_URL` (no trailing slash). **Never** store videos or thumbnails in the public bucket.
+- **Optional Dedicated Public Images Key**: Provide `B2_PUBLIC_IMAGES_KEY_ID` and `B2_PUBLIC_IMAGES_APPLICATION_KEY` (server-side only — never prefix with `NEXT_PUBLIC_`) to isolate `B2_PUBLIC_BUCKET_NAME` from the private video bucket key. If both are unset, channel image helpers fall back to `B2_KEY_ID` / `B2_APPLICATION_KEY`. Private video and thumbnail operations always use `B2_KEY_ID` / `B2_APPLICATION_KEY`.
+- **Channel Image Cache-Control**: Channel image keys are immutable UUID filenames (`channel-images/<profileId>/(avatar|banner)/<uuid>.(jpg|png|webp)`). Both presigned uploads and promoted copies set `Cache-Control: public, max-age=31536000, immutable`.
 - **Default Encryption**: SSE-B2 (AES-256) enabled.
 - **Object Lock**: Disabled.
 
@@ -43,6 +46,16 @@ Configure a second Backblaze B2 Lifecycle Rule to clean up orphaned thumbnails f
 
 This guarantees unverified/orphaned pending thumbnails expire automatically without ever affecting verified thumbnails stored under `thumbnails/<profileId>/`.
 
+### Purging Orphaned Channel Images (`channel-images/pending/` — Public Bucket)
+Channel avatars and banners upload directly by the browser to `channel-images/pending/<profileId>/(avatar|banner)/<uuid>.<ext>` in the **public** bucket (`B2_PUBLIC_BUCKET_NAME`). Only after `/api/studio/channel/image/complete` verifies size (`<= 2 MB` avatar, `<= 4 MB` banner), MIME (`image/jpeg`, `image/png`, `image/webp`), and magic bytes is the object promoted to `channel-images/<profileId>/(avatar|banner)/<uuid>.<ext>` with `Cache-Control: public, max-age=31536000, immutable`.
+
+Configure a Lifecycle Rule on the **public** channel-images bucket (`B2_PUBLIC_BUCKET_NAME`) to purge abandoned uploads:
+- **File prefix (`fileNamePrefix`)**: `channel-images/pending/`
+- **Days till hiding (`daysFromUploadingToHiding`)**: `1`
+- **Days till deleting (`daysFromHidingToDeleting`)**: `1`
+
+This ensures unverified/abandoned pending images expire automatically without affecting live avatars or banners under `channel-images/<profileId>/`.
+
 ---
 
 ## 3. CORS Rules (Cross-Origin Resource Sharing)
@@ -62,12 +75,21 @@ Do **not** edit bucket CORS rules manually in the Backblaze B2 dashboard. CORS c
 
 ### Managing CORS with `pnpm` Scripts
 ```bash
-pnpm cors:show          # Read-only: print current bucket corsRules
+# Private media bucket (B2_BUCKET_NAME — videos & thumbnails)
+pnpm cors:show          # Read-only: print current private bucket corsRules
 pnpm cors:plan:dev      # Dry-run diff against infra/b2-cors.dev.json
-pnpm cors:apply:dev     # Apply infra/b2-cors.dev.json to the dev bucket
+pnpm cors:apply:dev     # Apply infra/b2-cors.dev.json to the dev private bucket
 pnpm cors:plan:prod     # Dry-run diff against infra/b2-cors.prod.json
-pnpm cors:apply:prod    # Apply infra/b2-cors.prod.json to the prod bucket
+pnpm cors:apply:prod    # Apply infra/b2-cors.prod.json to the prod private bucket
+
+# Public channel-images bucket (B2_PUBLIC_BUCKET_NAME — avatars & banners)
+node scripts/apply-b2-cors.mjs --show --bucket public
+node scripts/apply-b2-cors.mjs dev --bucket public
+node scripts/apply-b2-cors.mjs dev --bucket public --apply
+node scripts/apply-b2-cors.mjs prod --bucket public
+node scripts/apply-b2-cors.mjs prod --bucket public --apply
 ```
+Public bucket CORS configs live in `infra/b2-cors.public.dev.json` and `infra/b2-cors.public.prod.json` (falling back to `infra/b2-cors.<env>.json` if absent). Keep `allowedHeaders: ["*"]` so browsers can send `Content-Type` and `Cache-Control` on presigned PUTs, and `allowedOperations: ["s3_put", "s3_get", "s3_head"]`.
 
 ### Application Key Permissions (Separate Admin/CORS Key)
 - Your runtime server upload key (`B2_KEY_ID` / `B2_APPLICATION_KEY`) should only need file capabilities (`listFiles`, `readFiles`, `writeFiles`, `deleteFiles`).

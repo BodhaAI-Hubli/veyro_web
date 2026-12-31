@@ -1,5 +1,6 @@
 import { revalidatePath, revalidateTag } from "next/cache";
 import { auth } from "@clerk/nextjs/server";
+import { resolveChannelImageUrl } from "@/features/channels/image-url";
 import { publicSupabase } from "@/lib/supabase/public";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { canWatchVideo, isUuid } from "@/features/videos/utils";
@@ -30,6 +31,7 @@ interface ChannelAuthorRow {
   channel_name: string | null;
   handle: string | null;
   avatar_url: string | null;
+  avatar_storage_key?: string | null;
 }
 
 const FALLBACK_AUTHOR: CommentAuthor = {
@@ -60,7 +62,7 @@ async function resolveAuthorMap(
   try {
     const { data, error } = await publicSupabase
       .from("channels")
-      .select("profile_id, channel_name, handle, avatar_url")
+      .select("profile_id, channel_name, handle, avatar_url, avatar_storage_key")
       .in("profile_id", uniqueIds);
 
     if (error || !data) return map;
@@ -69,7 +71,7 @@ async function resolveAuthorMap(
       map.set(row.profile_id, {
         channel_name: row.channel_name?.trim() || FALLBACK_AUTHOR.channel_name,
         handle: row.handle ?? null,
-        avatar_url: row.avatar_url ?? null,
+        avatar_url: resolveChannelImageUrl(row.avatar_storage_key, row.avatar_url),
       });
     }
   } catch {

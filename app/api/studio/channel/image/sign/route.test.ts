@@ -22,6 +22,7 @@ vi.mock("@/features/channels/rate-limit", () => ({
 vi.mock("@/lib/b2", async () => {
   const actual = await vi.importActual<typeof import("@/lib/b2")>("@/lib/b2").catch(() => null);
   return {
+    CHANNEL_IMAGE_CACHE_CONTROL: "public, max-age=31536000, immutable",
     MAX_AVATAR_SIZE: 2 * 1024 * 1024,
     MAX_BANNER_SIZE: 4 * 1024 * 1024,
     getMaxChannelImageSize: (kind: "avatar" | "banner") =>
@@ -126,8 +127,18 @@ describe("POST /api/studio/channel/image/sign", () => {
     );
 
     expect(res.status).toBe(200);
-    const json = (await res.json()) as { storageKey: string; uploadUrl: string };
+    const json = (await res.json()) as {
+      storageKey: string;
+      uploadUrl: string;
+      cacheControl: string;
+    };
     expect(json.uploadUrl).toBe("https://signed.example/put");
+    expect(json.cacheControl).toBe("public, max-age=31536000, immutable");
+    expect(mockCreateChannelImageUploadUrl).toHaveBeenCalledWith(
+      json.storageKey,
+      "image/webp",
+      3 * 1024 * 1024,
+    );
     expect(json.storageKey).toMatch(
       /^channel-images\/pending\/11111111-1111-4111-8111-111111111111\/banner\/[0-9a-f-]+\.webp$/,
     );

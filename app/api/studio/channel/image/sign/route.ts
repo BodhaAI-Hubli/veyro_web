@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
 import {
+  CHANNEL_IMAGE_CACHE_CONTROL,
   buildPendingChannelImageKey,
   createChannelImageUploadUrl,
   getMaxChannelImageSize,
@@ -126,13 +127,18 @@ export async function POST(request: Request) {
       mimeType,
     );
 
-    const uploadUrl = await createChannelImageUploadUrl(storageKey, mimeType);
+    const uploadUrl = await createChannelImageUploadUrl(
+      storageKey,
+      mimeType,
+      fileSizeBytes,
+    );
 
     return NextResponse.json({
       success: true,
       uploadUrl,
       storageKey,
       contentType: mimeType,
+      cacheControl: CHANNEL_IMAGE_CACHE_CONTROL,
       expiresIn: 600,
     });
   } catch (error) {

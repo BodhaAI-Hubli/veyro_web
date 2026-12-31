@@ -1,6 +1,7 @@
 import { revalidatePath, revalidateTag } from "next/cache";
 import { auth } from "@clerk/nextjs/server";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { resolveChannelImageUrl } from "./image-url";
 import {
   PUBLIC_VIDEO_FEED_SELECT,
   hydrateFeedRows,
@@ -31,6 +32,7 @@ interface SubscriptionJoinRow {
         channel_name: string;
         handle: string;
         avatar_url: string | null;
+        avatar_storage_key?: string | null;
         subscriber_count: number | null;
       }
     | Array<{
@@ -38,6 +40,7 @@ interface SubscriptionJoinRow {
         channel_name: string;
         handle: string;
         avatar_url: string | null;
+        avatar_storage_key?: string | null;
         subscriber_count: number | null;
       }>
     | null;
@@ -384,7 +387,7 @@ export async function getUserSubscriptionsFeed(options?: {
     const { data: subRows, error: subError } = await supabase
       .from("subscriptions")
       .select(
-        "channel_id, created_at, channels(id, channel_name, handle, avatar_url, subscriber_count)",
+        "channel_id, created_at, channels(id, channel_name, handle, avatar_url, avatar_storage_key, subscriber_count)",
       )
       .eq("profile_id", profileId)
       .order("created_at", { ascending: false });
@@ -415,7 +418,7 @@ export async function getUserSubscriptionsFeed(options?: {
         id: ch.id,
         channel_name: ch.channel_name,
         handle: ch.handle,
-        avatar_url: ch.avatar_url ?? null,
+        avatar_url: resolveChannelImageUrl(ch.avatar_storage_key, ch.avatar_url),
         subscriber_count: toSafeCount(ch.subscriber_count),
         subscribed_at: row.created_at,
       });
@@ -587,7 +590,7 @@ export async function getViewerSubscriptionSummary(
       supabase
         .from("subscriptions")
         .select(
-          "channel_id, created_at, channels(id, channel_name, handle, avatar_url, subscriber_count)",
+          "channel_id, created_at, channels(id, channel_name, handle, avatar_url, avatar_storage_key, subscriber_count)",
         )
         .eq("profile_id", profileId)
         .order("created_at", { ascending: false })
@@ -624,7 +627,7 @@ export async function getViewerSubscriptionSummary(
           id: ch.id,
           channel_name: ch.channel_name,
           handle: ch.handle,
-          avatar_url: ch.avatar_url ?? null,
+          avatar_url: resolveChannelImageUrl(ch.avatar_storage_key, ch.avatar_url),
           subscriber_count: toSafeCount(ch.subscriber_count),
           subscribed_at: row.created_at,
         });
