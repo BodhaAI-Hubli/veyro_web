@@ -1,3 +1,4 @@
+import { resolveChannelAvatar } from "@/features/channels/image-url";
 import { normalizeAreaInput } from "@/config/hubli-dharwad";
 import { getRegionBySlug, normalizeRegionInput } from "@/config/regions";
 import type {
@@ -30,6 +31,16 @@ const VALID_VISIBILITIES: ReadonlySet<VideoVisibility> = new Set([
   "unlisted",
   "public",
 ]);
+
+function resolveChannelsField(
+  channels: FeedChannel | FeedChannel[] | null | undefined,
+): FeedChannel | FeedChannel[] | null {
+  if (!channels) return null;
+  if (Array.isArray(channels)) {
+    return channels.map((ch) => resolveChannelAvatar(ch));
+  }
+  return resolveChannelAvatar(channels);
+}
 
 /** Convert a Supabase public feed row into a normalized FeedVideo item. */
 export function toFeedVideo(row: PublicVideoRow): FeedVideo {
@@ -65,7 +76,7 @@ export function toFeedVideo(row: PublicVideoRow): FeedVideo {
     created_at: row.created_at ?? "",
     view_count: row.view_count ?? null,
     like_count: row.like_count ?? null,
-    channels: row.channels ?? null,
+    channels: resolveChannelsField(row.channels),
   };
 }
 

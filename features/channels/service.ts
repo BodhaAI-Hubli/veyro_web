@@ -23,7 +23,7 @@ import type {
   UpdateChannelDefaultsResult,
   UpdateChannelRegionResult,
 } from "./types";
-import { resolveChannelImages } from "./image-url";
+import { resolveChannelImageUrl, resolveChannelImages } from "./image-url";
 
 function normalizeChannelHandle(rawHandle: string): string {
   let decoded = rawHandle;
@@ -60,7 +60,8 @@ export async function getChannelByHandle(
 
   if (error) {
     if (error.code === "42703") {
-      const fallback = await publicSupabase
+      // Fallback 1: tolerate missing 20261229 columns while keeping 20261228 columns.
+      const fallback20261228 = await publicSupabase
         .from("channels")
         .select(
           "id, profile_id, channel_name, handle, description, avatar_url, banner_url, subscriber_count, region, area, primary_category, is_verified_local, created_at",
@@ -68,13 +69,37 @@ export async function getChannelByHandle(
         .eq("handle", normalized)
         .maybeSingle();
 
-      if (fallback.error) {
-        console.error("VEYRO channel lookup failed:", fallback.error.message);
-        return null;
+      if (!fallback20261228.error) {
+        if (!fallback20261228.data) return null;
+        return resolveChannelImages(fallback20261228.data as Channel);
       }
 
-      if (!fallback.data) return null;
-      return resolveChannelImages(fallback.data as Channel);
+      if (fallback20261228.error.code === "42703") {
+        // Fallback 2: tolerate missing 20261228 columns too (area, primary_category, is_verified_local).
+        const baseFallback = await publicSupabase
+          .from("channels")
+          .select(
+            "id, profile_id, channel_name, handle, description, avatar_url, banner_url, subscriber_count, region, created_at",
+          )
+          .eq("handle", normalized)
+          .maybeSingle();
+
+        if (baseFallback.error) {
+          console.error("VEYRO channel lookup failed:", baseFallback.error.message);
+          return null;
+        }
+
+        if (!baseFallback.data) return null;
+        return resolveChannelImages({
+          ...(baseFallback.data as Channel),
+          area: null,
+          primary_category: null,
+          is_verified_local: false,
+        });
+      }
+
+      console.error("VEYRO channel lookup failed:", fallback20261228.error.message);
+      return null;
     }
 
     console.error("VEYRO channel lookup failed:", error.message);
@@ -480,6 +505,7 @@ interface RawDirectoryChannelRow {
   handle: string;
   description: string | null;
   avatar_url: string | null;
+  avatar_storage_key?: string | null;
   subscriber_count: number | null;
   area?: string | null;
   primary_category?: string | null;
@@ -491,8 +517,11 @@ interface RawDirectoryChannelRow {
 const CREATORS_BASE_SELECT =
   "id, channel_name, handle, description, avatar_url, subscriber_count";
 
-const CREATORS_FULL_SELECT =
+const CREATORS_20261228_SELECT =
   `${CREATORS_BASE_SELECT}, area, primary_category, is_verified_local, is_featured, featured_note`;
+
+const CREATORS_FULL_SELECT =
+  `${CREATORS_20261228_SELECT}, avatar_storage_key`;
 
 async function countReadyPublicVideosByChannel(
   channelIds: string[],
@@ -532,7 +561,7 @@ function toCreatorDirectoryItem(
     channel_name: row.channel_name,
     handle: row.handle,
     description: row.description ?? null,
-    avatar_url: row.avatar_url ?? null,
+    avatar_url: resolveChannelImageUrl(row.avatar_storage_key, row.avatar_url),
     subscriber_count:
       typeof row.subscriber_count === "number" &&
       Number.isFinite(row.subscriber_count)
@@ -584,6 +613,44 @@ export async function getCreatorsDirectory(options?: {
 
   if (error) {
     if (error.code === "42703") {
+      // Fallback 1: tolerate missing avatar_storage_key (20261229) while keeping 20261228 curation.
+      let fallback20261228Query = publicSupabase
+        .from("channels")
+        .select(CREATORS_20261228_SELECT)
+        .order("is_featured", { ascending: false })
+        .order("subscriber_count", { ascending: false })
+        .order("channel_name", { ascending: true })
+        .limit(60);
+
+      if (area) {
+        fallback20261228Query = fallback20261228Query.eq("area", area.slug);
+      }
+      if (category) {
+        fallback20261228Query = fallback20261228Query.eq(
+          "primary_category",
+          category.slug,
+        );
+      }
+
+      const fallback20261228 = await fallback20261228Query;
+      if (!fallback20261228.error) {
+        const rows = (fallback20261228.data ?? []) as RawDirectoryChannelRow[];
+        const counts = await countReadyPublicVideosByChannel(
+          rows.map((r) => r.id),
+        );
+        const creators = rows.map((row) =>
+          toCreatorDirectoryItem(row, counts, true),
+        );
+        const featured =
+          !area && !category ? creators.filter((item) => item.is_featured) : [];
+        return {
+          creators,
+          featured,
+          loadError: false,
+          curationUnavailable: false,
+        };
+      }
+
       if (area || category) {
         return {
           creators: [],

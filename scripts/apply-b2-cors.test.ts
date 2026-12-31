@@ -131,4 +131,46 @@ describe("scripts/apply-b2-cors", () => {
     expect(diffCorsRules(devRules, devRules).hasChanges).toBe(false);
     expect(diffCorsRules([], devRules).hasChanges).toBe(true);
   });
+
+  it("supports selecting the public channel-image bucket via --bucket", () => {
+    expect(parseCliArgs(["dev", "--bucket", "public"])).toEqual({
+      mode: "plan",
+      env: "dev",
+      bucketTarget: "public",
+    });
+    expect(parseCliArgs(["prod", "--apply", "--bucket=public"])).toEqual({
+      mode: "apply",
+      env: "prod",
+      bucketTarget: "public",
+    });
+    expect(parseCliArgs(["--show", "--bucket", "public"])).toEqual({
+      mode: "show",
+      env: "dev",
+      bucketTarget: "public",
+    });
+    expect(() => parseCliArgs(["dev", "--bucket", "unknown"])).toThrow(
+      "Invalid --bucket value",
+    );
+
+    const publicDevRules = JSON.parse(
+      fs.readFileSync(
+        path.resolve(process.cwd(), "infra/b2-cors.public.dev.json"),
+        "utf8",
+      ),
+    );
+    expect(validateCorsRules(publicDevRules, "dev")).toEqual({
+      valid: true,
+      warnings: [],
+    });
+
+    const publicProdRules = JSON.parse(
+      fs.readFileSync(
+        path.resolve(process.cwd(), "infra/b2-cors.public.prod.json"),
+        "utf8",
+      ),
+    );
+    expect(() => validateCorsRules(publicProdRules, "prod")).toThrow(
+      "REPLACE-WITH-PRODUCTION-DOMAIN",
+    );
+  });
 });

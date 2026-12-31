@@ -32,7 +32,7 @@ vi.mock("@/features/channels/image-url", async () => {
   );
   return {
     ...actual,
-    resolveChannelImageUrl: vi.fn(async (key: string) => `https://media.example/${key}`),
+    resolveChannelImageUrl: vi.fn((key: string) => `https://avatars.example/${key}`),
   };
 });
 vi.mock("@/lib/b2", () => ({
@@ -51,7 +51,7 @@ vi.mock("@/lib/b2", () => ({
   verifyChannelImageObject: mockVerifyChannelImageObject,
   readStorageObjectHeaderBytes: mockReadHeaderBytes,
   promoteChannelImageObject: mockPromote,
-  deleteStorageObject: mockDeleteObject,
+  deleteChannelImageObject: mockDeleteObject,
 }));
 
 import { POST } from "./route";
@@ -139,7 +139,7 @@ describe("POST /api/studio/channel/image/complete", () => {
 
     expect(res.status).toBe(200);
     const dest = `channel-images/${PROFILE_ID}/avatar/33333333-3333-4333-8333-333333333333.png`;
-    expect(mockPromote).toHaveBeenCalledWith(PENDING_KEY, dest);
+    expect(mockPromote).toHaveBeenCalledWith(PENDING_KEY, dest, "image/png");
     expect(rpcMock).toHaveBeenCalledWith("set_channel_image", {
       p_kind: "avatar",
       p_storage_key: dest,

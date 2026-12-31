@@ -25,6 +25,7 @@ export interface ChannelSummary {
   channel_name: string | null;
   handle: string | null;
   avatar_url: string | null;
+  avatar_storage_key?: string | null;
   subscriber_count?: number | null;
 }
 

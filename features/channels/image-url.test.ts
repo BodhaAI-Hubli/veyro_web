@@ -1,10 +1,18 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   detectImageMimeFromMagicBytes,
+  resetChannelImageWarningForTests,
+  resolveChannelAvatar,
   resolveChannelImageUrl,
+  resolveChannelImages,
 } from "./image-url";
 
 describe("features/channels/image-url", () => {
+  beforeEach(() => {
+    vi.unstubAllEnvs();
+    resetChannelImageWarningForTests();
+  });
+
   it("detects valid JPEG, PNG, and WebP magic bytes and rejects spoofed files", () => {
     const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0, 0, 0, 0, 0]);
     const png = new Uint8Array([
@@ -27,26 +35,68 @@ describe("features/channels/image-url", () => {
     expect(detectImageMimeFromMagicBytes(tooShort)).toBeNull();
   });
 
-  it("prefers server-owned storage key over legacy url and falls back to legacy url when key is null", async () => {
-    vi.stubEnv("NEXT_PUBLIC_MEDIA_BASE_URL", "https://media.veyro.in/");
+  it("builds URLs solely from NEXT_PUBLIC_CHANNEL_IMAGE_BASE_URL and falls back to legacy url when key is null", () => {
+    vi.stubEnv("NEXT_PUBLIC_CHANNEL_IMAGE_BASE_URL", "https://avatars.veyro.in/");
+    vi.stubEnv("NEXT_PUBLIC_MEDIA_BASE_URL", "https://private-media.veyro.in");
 
-    const resolvedFromKey = await resolveChannelImageUrl(
-      "channel-images/p1/avatar/a1.webp",
-      "https://legacy.example/avatar.jpg",
-    );
-    expect(resolvedFromKey).toBe(
-      "https://media.veyro.in/channel-images/p1/avatar/a1.webp",
-    );
+    expect(
+      resolveChannelImageUrl(
+        "channel-images/p1/avatar/a1.webp",
+        "https://legacy.example/avatar.jpg",
+      ),
+    ).toBe("https://avatars.veyro.in/channel-images/p1/avatar/a1.webp");
 
-    const legacyFallback = await resolveChannelImageUrl(
-      null,
+    expect(
+      resolveChannelImageUrl(
+        null,
+        "https://ogespplxqsicwgolypxi.supabase.co/storage/v1/object/public/channel-assets/a.jpg",
+      ),
+    ).toBe(
       "https://ogespplxqsicwgolypxi.supabase.co/storage/v1/object/public/channel-assets/a.jpg",
     );
-    expect(legacyFallback).toBe(
-      "https://ogespplxqsicwgolypxi.supabase.co/storage/v1/object/public/channel-assets/a.jpg",
-    );
 
-    expect(await resolveChannelImageUrl(null, null)).toBeNull();
-    vi.unstubAllEnvs();
+    expect(resolveChannelImageUrl(null, null)).toBeNull();
+    expect(resolveChannelImageUrl("videos/p1/raw.mp4", null)).toBeNull();
+    expect(resolveChannelImageUrl("channel-images/../evil.webp", null)).toBeNull();
+  });
+
+  it("returns null (initials/gradient) and warns once when NEXT_PUBLIC_CHANNEL_IMAGE_BASE_URL is missing", () => {
+    vi.stubEnv("NEXT_PUBLIC_CHANNEL_IMAGE_BASE_URL", "");
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+
+    expect(
+      resolveChannelImageUrl("channel-images/p1/avatar/a1.webp", "https://legacy.example/a.jpg"),
+    ).toBeNull();
+    expect(
+      resolveChannelImageUrl("channel-images/p1/banner/b1.png", null),
+    ).toBeNull();
+    expect(warnSpy).toHaveBeenCalledTimes(1);
+
+    warnSpy.mockRestore();
+  });
+
+  it("resolves avatar and banner helpers synchronously", () => {
+    vi.stubEnv("NEXT_PUBLIC_CHANNEL_IMAGE_BASE_URL", "https://avatars.veyro.in");
+
+    expect(
+      resolveChannelImages({
+        avatar_storage_key: "channel-images/p1/avatar/a1.webp",
+        banner_storage_key: "channel-images/p1/banner/b1.png",
+        avatar_url: null,
+        banner_url: null,
+      }),
+    ).toEqual({
+      avatar_storage_key: "channel-images/p1/avatar/a1.webp",
+      banner_storage_key: "channel-images/p1/banner/b1.png",
+      avatar_url: "https://avatars.veyro.in/channel-images/p1/avatar/a1.webp",
+      banner_url: "https://avatars.veyro.in/channel-images/p1/banner/b1.png",
+    });
+
+    expect(
+      resolveChannelAvatar({
+        avatar_storage_key: "channel-images/p1/avatar/a1.webp",
+        avatar_url: null,
+      }).avatar_url,
+    ).toBe("https://avatars.veyro.in/channel-images/p1/avatar/a1.webp");
   });
 });

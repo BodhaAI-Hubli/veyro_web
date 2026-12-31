@@ -2,7 +2,7 @@ import { revalidatePath, revalidateTag } from "next/cache";
 import { NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
 import {
-  deleteStorageObject,
+  deleteChannelImageObject,
   getMaxChannelImageSize,
   isAllowedThumbnailType,
   normalizeMimeType,
@@ -120,7 +120,7 @@ export async function POST(request: Request) {
       head.contentLength > maxBytes ||
       !isAllowedThumbnailType(headMime)
     ) {
-      await deleteStorageObject(pendingKey).catch(() => undefined);
+      await deleteChannelImageObject(pendingKey).catch(() => undefined);
       return NextResponse.json(
         {
           success: false,
@@ -134,7 +134,7 @@ export async function POST(request: Request) {
     const detectedMime = detectImageMimeFromMagicBytes(headerBytes);
 
     if (!detectedMime || detectedMime !== headMime) {
-      await deleteStorageObject(pendingKey).catch(() => undefined);
+      await deleteChannelImageObject(pendingKey).catch(() => undefined);
       return NextResponse.json(
         {
           success: false,
@@ -145,7 +145,7 @@ export async function POST(request: Request) {
       );
     }
 
-    await promoteChannelImageObject(pendingKey, destinationKey);
+    await promoteChannelImageObject(pendingKey, destinationKey, headMime);
 
     const { data: previousKey, error: rpcError } = await supabase.rpc(
       "set_channel_image",
@@ -156,7 +156,7 @@ export async function POST(request: Request) {
     );
 
     if (rpcError) {
-      await deleteStorageObject(destinationKey).catch(() => undefined);
+      await deleteChannelImageObject(destinationKey).catch(() => undefined);
       if (rpcError.code === "PGRST202" || rpcError.code === "42883") {
         return NextResponse.json(
           {
@@ -179,12 +179,12 @@ export async function POST(request: Request) {
       previousKey.trim() &&
       previousKey.trim() !== destinationKey
     ) {
-      await deleteStorageObject(previousKey.trim()).catch((err) => {
+      await deleteChannelImageObject(previousKey.trim()).catch((err) => {
         console.warn("[VEYRO] Old channel image cleanup failed:", err);
       });
     }
 
-    const resolvedUrl = await resolveChannelImageUrl(destinationKey, null);
+    const resolvedUrl = resolveChannelImageUrl(destinationKey, null);
 
     try {
       revalidateTag("public-channels", { expire: 0 });

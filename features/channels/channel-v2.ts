@@ -191,7 +191,14 @@ export async function getChannelHomeShelves(
       hydrateFeedRows((shortsRes.data ?? []) as PublicVideoRow[]),
     ]);
 
-  const featuredVideo: FeedVideo | null = featuredHydrated[0] ?? null;
+  const rawFeatured = featuredHydrated[0] ?? null;
+  const featuredVideo: FeedVideo | null =
+    rawFeatured &&
+    rawFeatured.channel_id === normalizedId &&
+    rawFeatured.status === "ready" &&
+    rawFeatured.visibility === "public"
+      ? rawFeatured
+      : null;
 
   return {
     featuredVideo,

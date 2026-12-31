@@ -50,8 +50,63 @@ export const MAX_MULTIPART_PARTS = 10000;
 export const MAX_THUMBNAIL_SIZE = 2 * 1024 * 1024; // 2MB per budget/thumbnail decision
 export const MAX_AVATAR_SIZE = 2 * 1024 * 1024; // 2MB channel avatar limit
 export const MAX_BANNER_SIZE = 4 * 1024 * 1024; // 4MB channel banner limit
+export const CHANNEL_IMAGE_CACHE_CONTROL =
+  "public, max-age=31536000, immutable";
 
 export type ChannelImageKind = "avatar" | "banner";
+
+let cachedPublicS3: { key: string; client: S3Client } | null = null;
+
+function getPublicChannelImageClient(): S3Client {
+  const publicKeyId = process.env.B2_PUBLIC_IMAGES_KEY_ID?.trim() || "";
+  const publicSecretKey =
+    process.env.B2_PUBLIC_IMAGES_APPLICATION_KEY?.trim() || "";
+
+  if (!publicKeyId && !publicSecretKey) {
+    return s3;
+  }
+
+  if (!publicKeyId || !publicSecretKey) {
+    throw new Error(
+      "Both B2_PUBLIC_IMAGES_KEY_ID and B2_PUBLIC_IMAGES_APPLICATION_KEY must be set together, or leave both unset to fall back to B2_KEY_ID and B2_APPLICATION_KEY.",
+    );
+  }
+
+  const cacheKey = `${publicKeyId}\0${publicSecretKey}`;
+  if (cachedPublicS3 && cachedPublicS3.key === cacheKey) {
+    return cachedPublicS3.client;
+  }
+
+  const client = new S3Client({
+    endpoint,
+    region,
+    forcePathStyle: true,
+    credentials: {
+      accessKeyId: publicKeyId,
+      secretAccessKey: publicSecretKey,
+    },
+  });
+
+  cachedPublicS3 = { key: cacheKey, client };
+  return client;
+}
+
+function getPublicChannelImageBucket(): string {
+  const publicBucket = process.env.B2_PUBLIC_BUCKET_NAME?.trim();
+  if (!publicBucket) {
+    throw new Error(
+      "B2_PUBLIC_BUCKET_NAME is required for channel image storage.",
+    );
+  }
+  return publicBucket;
+}
+
+function assertPublicChannelImageKey(storageKey: string): void {
+  validateStorageKey(storageKey);
+  if (!storageKey.startsWith("channel-images/")) {
+    throw new Error("Only channel-images/ keys are allowed in the public bucket.");
+  }
+}
 
 const ALLOWED_VIDEO_TYPES = ["video/mp4"];
 export const ALLOWED_THUMBNAIL_TYPES = [
@@ -550,32 +605,104 @@ export async function createThumbnailPlaybackUrl(storageKey: string) {
 }
 
 // ========================================================
-// 9. CHANNEL IMAGE UPLOAD, MAGIC-BYTE READ, PROMOTION & PLAYBACK
-//    (Does not modify video multipart upload code.)
+// 9. CHANNEL IMAGE UPLOAD, MAGIC-BYTE READ, PROMOTION & DELETE
+//    Stored ONLY in the separate PUBLIC bucket (B2_PUBLIC_BUCKET_NAME).
+//    Videos and thumbnails remain strictly in B2_BUCKET_NAME.
+//    Image URLs are built purely from NEXT_PUBLIC_CHANNEL_IMAGE_BASE_URL (no signing).
 // ========================================================
 
 export async function createChannelImageUploadUrl(
   storageKey: string,
   contentType: string,
+  contentLength?: number,
 ) {
-  return createThumbnailUploadUrl(storageKey, contentType);
+  assertPublicChannelImageKey(storageKey);
+  validateThumbnailContentType(contentType);
+  const normalizedType = normalizeMimeType(contentType);
+  const publicBucket = getPublicChannelImageBucket();
+
+  const commandInput: {
+    Bucket: string;
+    Key: string;
+    ContentType: string;
+    CacheControl: string;
+    ContentLength?: number;
+  } = {
+    Bucket: publicBucket,
+    Key: storageKey,
+    ContentType: normalizedType,
+    CacheControl: CHANNEL_IMAGE_CACHE_CONTROL,
+  };
+
+  if (
+    typeof contentLength === "number" &&
+    Number.isSafeInteger(contentLength) &&
+    contentLength > 0
+  ) {
+    commandInput.ContentLength = contentLength;
+  }
+
+  const signedUrl = await getSignedUrl(
+    getPublicChannelImageClient(),
+    new PutObjectCommand(commandInput),
+    { expiresIn: 600 },
+  );
+
+  return rewritePresignedUrlForProxy(signedUrl, "upload");
 }
 
 export async function verifyChannelImageObject(storageKey: string) {
-  return headStorageObject(storageKey);
+  assertPublicChannelImageKey(storageKey);
+  const publicBucket = getPublicChannelImageBucket();
+
+  try {
+    const result = await getPublicChannelImageClient().send(
+      new HeadObjectCommand({
+        Bucket: publicBucket,
+        Key: storageKey,
+      }),
+    );
+
+    return {
+      exists: true,
+      contentLength:
+        typeof result.ContentLength === "number" ? result.ContentLength : null,
+      contentType:
+        typeof result.ContentType === "string" ? result.ContentType : null,
+    };
+  } catch (error) {
+    const meta = error as {
+      name?: string;
+      $metadata?: { httpStatusCode?: number };
+    };
+    if (
+      meta?.name === "NotFound" ||
+      meta?.name === "NoSuchKey" ||
+      meta?.$metadata?.httpStatusCode === 404
+    ) {
+      return {
+        exists: false,
+        contentLength: null,
+        contentType: null,
+      };
+    }
+
+    throw error;
+  }
 }
 
-/** Read up to the first `byteCount` bytes of a stored object for magic-byte inspection. */
+/** Read up to the first `byteCount` bytes of a stored channel image for magic-byte inspection. */
 export async function readStorageObjectHeaderBytes(
   storageKey: string,
   byteCount = 12,
 ): Promise<Uint8Array> {
-  validateStorageKey(storageKey);
+  assertPublicChannelImageKey(storageKey);
+  const publicBucket = getPublicChannelImageBucket();
   const safeCount = Math.max(4, Math.min(64, Math.floor(byteCount)));
 
-  const result = await s3.send(
+  const result = await getPublicChannelImageClient().send(
     new GetObjectCommand({
-      Bucket: bucket,
+      Bucket: publicBucket,
       Key: storageKey,
       Range: `bytes=0-${safeCount - 1}`,
     }),
@@ -597,13 +724,53 @@ export async function readStorageObjectHeaderBytes(
   return new Uint8Array(0);
 }
 
+export async function deleteChannelImageObject(storageKey: string) {
+  assertPublicChannelImageKey(storageKey);
+  const publicBucket = getPublicChannelImageBucket();
+
+  await getPublicChannelImageClient().send(
+    new DeleteObjectCommand({
+      Bucket: publicBucket,
+      Key: storageKey,
+    }),
+  );
+}
+
 export async function promoteChannelImageObject(
   pendingKey: string,
   destinationKey: string,
+  contentType?: string,
 ) {
-  return promoteThumbnailObject(pendingKey, destinationKey);
-}
+  assertPublicChannelImageKey(pendingKey);
+  assertPublicChannelImageKey(destinationKey);
+  const publicBucket = getPublicChannelImageBucket();
 
-export async function createChannelImagePlaybackUrl(storageKey: string) {
-  return createThumbnailPlaybackUrl(storageKey);
+  const copyInput: {
+    Bucket: string;
+    Key: string;
+    CopySource: string;
+    CacheControl?: string;
+    ContentType?: string;
+    MetadataDirective?: "REPLACE";
+  } = {
+    Bucket: publicBucket,
+    Key: destinationKey,
+    CopySource: encodeURI(`${publicBucket}/${pendingKey}`),
+  };
+
+  if (contentType) {
+    validateThumbnailContentType(contentType);
+    copyInput.MetadataDirective = "REPLACE";
+    copyInput.ContentType = normalizeMimeType(contentType);
+    copyInput.CacheControl = CHANNEL_IMAGE_CACHE_CONTROL;
+  } else {
+    copyInput.MetadataDirective = "REPLACE";
+    copyInput.CacheControl = CHANNEL_IMAGE_CACHE_CONTROL;
+  }
+
+  await getPublicChannelImageClient().send(new CopyObjectCommand(copyInput));
+
+  await deleteChannelImageObject(pendingKey).catch((error) => {
+    console.warn("[VEYRO] Pending channel image cleanup failed:", error);
+  });
 }

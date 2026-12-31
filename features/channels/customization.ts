@@ -185,18 +185,29 @@ export async function getMyChannelCustomizationData(): Promise<ChannelCustomizat
       .eq("profile_id", profileId)
       .maybeSingle();
 
-    const rawChannel =
-      fullRes.error?.code === "42703"
-        ? (
-            await supabase
-              .from("channels")
-              .select(
-                "id, channel_name, handle, description, avatar_url, banner_url, area, primary_category, is_verified_local",
-              )
-              .eq("profile_id", profileId)
-              .maybeSingle()
-          ).data
-        : fullRes.data;
+    let rawChannel: unknown = fullRes.data;
+    if (fullRes.error?.code === "42703") {
+      // Fallback 1: tolerate missing 20261229 columns while keeping 20261228 columns.
+      const fallback20261228 = await supabase
+        .from("channels")
+        .select(
+          "id, channel_name, handle, description, avatar_url, banner_url, area, primary_category, is_verified_local",
+        )
+        .eq("profile_id", profileId)
+        .maybeSingle();
+
+      if (!fallback20261228.error) {
+        rawChannel = fallback20261228.data;
+      } else if (fallback20261228.error.code === "42703") {
+        // Fallback 2: tolerate missing 20261228 columns too.
+        const baseFallback = await supabase
+          .from("channels")
+          .select("id, channel_name, handle, description, avatar_url, banner_url")
+          .eq("profile_id", profileId)
+          .maybeSingle();
+        rawChannel = baseFallback.data;
+      }
+    }
 
     if (!rawChannel) {
       return { status: "no_channel", channel: null, readyPublicVideos: [] };

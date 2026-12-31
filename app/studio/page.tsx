@@ -2,8 +2,7 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { Suspense } from "react";
-import { ArrowRight, Film, MessageSquare, Upload, Video } from "lucide-react";
-import StudioDefaultRegionCard from "@/components/studio/StudioDefaultRegionCard";
+import { ArrowRight, Film, MapPin, MessageSquare, Upload, Video } from "lucide-react";
 import {
   StudioChecklistCard,
   StudioSummaryCards,
@@ -11,6 +10,11 @@ import {
 import StudioStorageBar from "@/components/studio/StudioStorageBar";
 import VideoStatusBadge from "@/components/studio/VideoStatusBadge";
 import { EmptyState, ErrorState, Skeleton, TimeAgo } from "@/components/ui";
+import {
+  LAUNCH_CITY,
+  getCreatorCategoryBySlug,
+  getLocalAreaBySlug,
+} from "@/config/hubli-dharwad";
 import { getMyChannelDefaults } from "@/features/channels/service";
 import { getCreatorDashboardExtras } from "@/features/channels/studio-dashboard";
 import {
@@ -272,11 +276,40 @@ async function StudioOverviewContent() {
 
       <StudioStorageBar usedBytes={usedBytes} quotaBytes={quotaBytes} />
 
-      <StudioDefaultRegionCard
-        initialRegion={channelDefaults.region ?? result.channel?.region ?? null}
-        initialArea={channelDefaults.area}
-        initialPrimaryCategory={channelDefaults.primary_category}
-      />
+      <section className="flex flex-wrap items-center justify-between gap-4 rounded-card border border-slate-800 bg-veyro-surface p-5">
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-control bg-veyro-gold/15 text-veyro-gold">
+            <MapPin className="h-4 w-4" aria-hidden="true" />
+          </span>
+          <div className="min-w-0">
+            <h2 className="text-sm font-semibold text-white">
+              Channel defaults ({LAUNCH_CITY.nameEn})
+            </h2>
+            <p className="mt-0.5 truncate text-xs text-veyro-muted">
+              {(() => {
+                const area = getLocalAreaBySlug(channelDefaults.area);
+                const category = getCreatorCategoryBySlug(
+                  channelDefaults.primary_category,
+                );
+                if (area || category) {
+                  return [area?.nameEn, category?.label]
+                    .filter(Boolean)
+                    .join(" · ");
+                }
+                return "Set your default area, category, branding, and featured video in Customization.";
+              })()}
+            </p>
+          </div>
+        </div>
+
+        <Link
+          href="/studio/customization"
+          className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-pill border border-white/10 bg-veyro-surface-alt px-4 text-xs font-semibold text-white transition hover:border-white/25 hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral"
+        >
+          <span>Edit in Customization</span>
+          <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+        </Link>
+      </section>
 
       <section className="rounded-card border border-slate-800 bg-veyro-surface p-5">
         <div className="mb-4 flex items-center justify-between gap-3">

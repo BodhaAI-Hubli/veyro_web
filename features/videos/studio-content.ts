@@ -81,7 +81,7 @@ export interface StudioContentResult {
 }
 
 const STUDIO_CONTENT_SELECT =
-  "id, profile_id, channel_id, title, description, category, language, region, tags, audience, visibility, comments_enabled, status, processing_error, thumbnail_url, thumbnail_storage_key, file_size_bytes, view_count, like_count, comment_count, is_short, created_at, updated_at, channels!channel_id(channel_name, handle, avatar_url)";
+  "id, profile_id, channel_id, title, description, category, language, region, tags, audience, visibility, comments_enabled, status, processing_error, thumbnail_url, thumbnail_storage_key, file_size_bytes, view_count, like_count, comment_count, is_short, created_at, updated_at, channels!channel_id(channel_name, handle, avatar_url, avatar_storage_key)";
 
 export async function listCreatorContent(options?: {
   type?: StudioContentType;

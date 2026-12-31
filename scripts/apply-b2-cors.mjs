@@ -4,6 +4,7 @@ import { pathToFileURL } from "node:url";
 import dotenv from "dotenv";
 
 export const VALID_ENVS = ["dev", "prod"];
+export const VALID_BUCKET_TARGETS = ["private", "public"];
 export const REQUIRED_S3_OPERATIONS = ["s3_put", "s3_get", "s3_head"];
 export const ALLOWED_B2_CORS_OPERATIONS = new Set([
   "s3_put",
@@ -22,14 +23,17 @@ export const PROD_PLACEHOLDER_ORIGIN = "REPLACE-WITH-PRODUCTION-DOMAIN";
 /**
  * Parse CLI arguments:
  * - `--show` -> read-only bucket rule inspection
+ * - `--bucket <private|public>` -> choose private video bucket (default) or public channel-image bucket
  * - `<dev|prod>` (default mode = `plan`, or `apply` when `--apply` is passed)
  */
 export function parseCliArgs(argv) {
   let env = null;
   let show = false;
   let apply = false;
+  let bucketTarget = "private";
 
-  for (const arg of argv) {
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
     if (arg === "--show" || arg === "show") {
       show = true;
       continue;
@@ -42,6 +46,27 @@ export function parseCliArgs(argv) {
       apply = false;
       continue;
     }
+    if (arg === "--bucket") {
+      const next = argv[i + 1];
+      if (!next || !VALID_BUCKET_TARGETS.includes(next)) {
+        throw new Error(
+          `Invalid --bucket value "${next ?? ""}". Expected "private" or "public".`,
+        );
+      }
+      bucketTarget = next;
+      i += 1;
+      continue;
+    }
+    if (arg.startsWith("--bucket=")) {
+      const val = arg.slice("--bucket=".length);
+      if (!VALID_BUCKET_TARGETS.includes(val)) {
+        throw new Error(
+          `Invalid --bucket value "${val}". Expected "private" or "public".`,
+        );
+      }
+      bucketTarget = val;
+      continue;
+    }
     if (VALID_ENVS.includes(arg)) {
       if (env && env !== arg) {
         throw new Error(`Conflicting environment arguments: ${env}, ${arg}`);
@@ -50,7 +75,7 @@ export function parseCliArgs(argv) {
       continue;
     }
     throw new Error(
-      `Unknown argument "${arg}". Usage: node scripts/apply-b2-cors.mjs [--show | <dev|prod> [--apply]]`,
+      `Unknown argument "${arg}". Usage: node scripts/apply-b2-cors.mjs [--show | <dev|prod> [--apply]] [--bucket private|public]`,
     );
   }
 
@@ -59,7 +84,9 @@ export function parseCliArgs(argv) {
   }
 
   if (show) {
-    return { mode: "show", env: env ?? "dev" };
+    return bucketTarget === "private"
+      ? { mode: "show", env: env ?? "dev" }
+      : { mode: "show", env: env ?? "dev", bucketTarget };
   }
 
   if (!env) {
@@ -68,7 +95,9 @@ export function parseCliArgs(argv) {
     );
   }
 
-  return { mode: apply ? "apply" : "plan", env };
+  return bucketTarget === "private"
+    ? { mode: apply ? "apply" : "plan", env }
+    : { mode: apply ? "apply" : "plan", env, bucketTarget };
 }
 
 /**
@@ -266,19 +295,31 @@ function loadEnvSilently(cwd = process.cwd()) {
   }
 }
 
-function getB2Credentials(env) {
+function getB2Credentials(env, bucketTarget = "private") {
   const keyId = process.env.B2_CORS_KEY_ID || process.env.B2_KEY_ID || "";
   const applicationKey =
     process.env.B2_CORS_APPLICATION_KEY || process.env.B2_APPLICATION_KEY || "";
 
   const bucketName =
-    env === "prod"
-      ? process.env.B2_BUCKET_NAME_PROD || process.env.B2_BUCKET_NAME || ""
-      : process.env.B2_BUCKET_NAME_DEV || process.env.B2_BUCKET_NAME || "";
+    bucketTarget === "public"
+      ? env === "prod"
+        ? process.env.B2_PUBLIC_BUCKET_NAME_PROD ||
+          process.env.B2_PUBLIC_BUCKET_NAME ||
+          ""
+        : process.env.B2_PUBLIC_BUCKET_NAME_DEV ||
+          process.env.B2_PUBLIC_BUCKET_NAME ||
+          ""
+      : env === "prod"
+        ? process.env.B2_BUCKET_NAME_PROD || process.env.B2_BUCKET_NAME || ""
+        : process.env.B2_BUCKET_NAME_DEV || process.env.B2_BUCKET_NAME || "";
 
   if (!keyId || !applicationKey || !bucketName) {
+    const varHint =
+      bucketTarget === "public"
+        ? "B2_PUBLIC_BUCKET_NAME (or B2_PUBLIC_BUCKET_NAME_PROD for prod)"
+        : "B2_BUCKET_NAME (or B2_BUCKET_NAME_PROD for prod)";
     throw new Error(
-      "Missing B2 environment variables. Set B2_BUCKET_NAME (or B2_BUCKET_NAME_PROD for prod) and B2_CORS_KEY_ID / B2_CORS_APPLICATION_KEY (or B2_KEY_ID / B2_APPLICATION_KEY).",
+      `Missing B2 environment variables. Set ${varHint} and B2_CORS_KEY_ID / B2_CORS_APPLICATION_KEY (or B2_KEY_ID / B2_APPLICATION_KEY).`,
     );
   }
 
@@ -392,24 +433,39 @@ async function updateB2BucketCors(authInfo, bucket, desiredRules) {
   };
 }
 
-function readCorsConfigFile(env, cwd = process.cwd()) {
-  const filePath = path.join(cwd, "infra", `b2-cors.${env}.json`);
-  if (!fs.existsSync(filePath)) {
-    throw new Error(`CORS config file not found: infra/b2-cors.${env}.json`);
+function readCorsConfigFile(env, cwd = process.cwd(), bucketTarget = "private") {
+  const candidates =
+    bucketTarget === "public"
+      ? [`b2-cors.public.${env}.json`, `b2-cors.${env}.json`]
+      : [`b2-cors.${env}.json`];
+
+  for (const filename of candidates) {
+    const filePath = path.join(cwd, "infra", filename);
+    if (fs.existsSync(filePath)) {
+      const raw = fs.readFileSync(filePath, "utf8");
+      return JSON.parse(raw);
+    }
   }
-  const raw = fs.readFileSync(filePath, "utf8");
-  return JSON.parse(raw);
+
+  throw new Error(
+    `CORS config file not found: infra/${candidates[0]}`,
+  );
 }
 
 async function runCli() {
-  const { mode, env } = parseCliArgs(process.argv.slice(2));
+  const parsed = parseCliArgs(process.argv.slice(2));
+  const { mode, env } = parsed;
+  const bucketTarget = parsed.bucketTarget ?? "private";
   loadEnvSilently();
 
-  const { keyId, applicationKey, bucketName } = getB2Credentials(env);
+  const { keyId, applicationKey, bucketName } = getB2Credentials(
+    env,
+    bucketTarget,
+  );
 
   let desiredRules = null;
   if (mode === "plan" || mode === "apply") {
-    desiredRules = readCorsConfigFile(env);
+    desiredRules = readCorsConfigFile(env, process.cwd(), bucketTarget);
     const { warnings } = validateCorsRules(desiredRules, env, {
       allowPlaceholder: mode === "plan",
     });
