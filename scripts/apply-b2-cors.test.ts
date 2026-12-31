@@ -66,7 +66,9 @@ describe("scripts/apply-b2-cors", () => {
       },
     ];
 
-    expect(() => validateCorsRules(wildcardProd, "prod")).toThrow("forbidden in prod");
+    expect(() => validateCorsRules(wildcardProd, "prod")).toThrow(
+      "forbidden in prod",
+    );
     expect(() =>
       validateCorsRules(
         [
@@ -97,7 +99,9 @@ describe("scripts/apply-b2-cors", () => {
     expect(validateOrigin("https://user:pass@veyro.in", "prod")).toContain(
       "credentials",
     );
-    expect(validateOrigin("ftp://veyro.in", "prod")).toContain("http:// or https://");
+    expect(validateOrigin("ftp://veyro.in", "prod")).toContain(
+      "http:// or https://",
+    );
   });
 
   it("requires s3_put, s3_get, s3_head and ETag exposure", () => {
@@ -111,7 +115,9 @@ describe("scripts/apply-b2-cors", () => {
         maxAgeSeconds: 3600,
       },
     ];
-    expect(() => validateCorsRules(missingPut, "prod")).toThrow('include "s3_put"');
+    expect(() => validateCorsRules(missingPut, "prod")).toThrow(
+      'include "s3_put"',
+    );
 
     const missingEtag = [
       {
@@ -123,7 +129,9 @@ describe("scripts/apply-b2-cors", () => {
         maxAgeSeconds: 3600,
       },
     ];
-    expect(() => validateCorsRules(missingEtag, "prod")).toThrow('include "ETag"');
+    expect(() => validateCorsRules(missingEtag, "prod")).toThrow(
+      'include "ETag"',
+    );
   });
 
   it("detects rule diffs accurately without mutating inputs", () => {
@@ -169,8 +177,20 @@ describe("scripts/apply-b2-cors", () => {
         "utf8",
       ),
     );
-    expect(() => validateCorsRules(publicProdRules, "prod")).toThrow(
-      "REPLACE-WITH-PRODUCTION-DOMAIN",
-    );
+    expect(validateCorsRules(publicProdRules, "prod")).toEqual({
+      valid: true,
+      warnings: [],
+    });
+    expect(() =>
+      validateCorsRules(
+        [
+          {
+            ...publicProdRules[0],
+            allowedOrigins: ["https://veyro-web-kappa.vercel.app/"],
+          },
+        ],
+        "prod",
+      ),
+    ).toThrow("https://veyro-web-kappa.vercel.app/");
   });
 });

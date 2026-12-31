@@ -1,7 +1,7 @@
 [
   {
     "corsRuleName": "veyro-channel-images-upload",
-    "allowedOrigins": ["https://REPLACE-WITH-PRODUCTION-DOMAIN"],
+    "allowedOrigins": ["https://veyro-web-kappa.vercel.app"],
     "allowedOperations": ["s3_put", "s3_get", "s3_head"],
     "allowedHeaders": ["*"],
     "exposeHeaders": ["ETag"],
