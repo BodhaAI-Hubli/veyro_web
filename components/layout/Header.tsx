@@ -165,7 +165,7 @@ export default function Header() {
           </div>
 
           <div className="hidden shrink-0 lg:block">
-            <NotificationsMenu />
+            {isLoaded && isSignedIn ? <NotificationsMenu /> : null}
           </div>
 
           <div className="hidden shrink-0 lg:block">

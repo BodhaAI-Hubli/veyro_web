@@ -6,6 +6,7 @@ import {
 } from "@/config/hubli-dharwad";
 import { KARNATAKA_DISTRICT_SLUGS, getRegionBySlug } from "@/config/regions";
 import { resolveChannelImages } from "@/features/channels/image-url";
+import { notifySubscribersOnPublish } from "@/features/notifications/service";
 import type { Channel } from "@/features/channels/types";
 import { publicSupabase } from "@/lib/supabase/public";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
@@ -1436,6 +1437,11 @@ export async function updateVideoDetails(
   }
 
   const hydrated = await hydrateCreatorVideo(updatedRow as CreatorVideoRow);
+
+  // Best-effort, idempotent subscriber notification when a ready video is public.
+  if (hydrated.status === "ready" && hydrated.visibility === "public") {
+    await notifySubscribersOnPublish(normalizedId, supabase);
+  }
 
   revalidateVideoCaches({
     videoId: normalizedId,

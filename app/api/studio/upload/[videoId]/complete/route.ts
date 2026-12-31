@@ -2,6 +2,7 @@ import { revalidatePath, revalidateTag } from "next/cache";
 import { NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
 
+import { notifySubscribersOnPublish } from "@/features/notifications/service";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import {
   MAX_THUMBNAIL_SIZE,
@@ -423,6 +424,11 @@ export async function POST(request: Request, { params }: RouteContext) {
     }
 
     const updatedVideo = transition[0];
+
+    // 12b. Best-effort subscriber notifications for public uploads (never fails upload).
+    if (video.visibility === "public") {
+      await notifySubscribersOnPublish(videoId);
+    }
 
     try {
       revalidateTag("public-videos", { expire: 0 });
