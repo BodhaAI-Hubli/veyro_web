@@ -233,8 +233,19 @@ export function matchesCategory(video: FeedVideo, category: string): boolean {
     );
   }
 
-  const term = category.toLowerCase();
-  return categoryText.includes(term) || tagsText.includes(term);
+  const localAliases: Record<string, string[]> = {
+    "local news": ["local news", "news", "local events"],
+    "food & street eats": ["food & street eats", "food", "street food"],
+    "agri & rural": ["agri & rural", "agritech", "agriculture", "farming", "rural"],
+    "startups & tech": ["startups & tech", "tech", "technology", "startup", "d2c startups"],
+    "culture & music": ["culture & music", "music", "culture", "cultural"],
+  };
+
+  const normalized = category.toLowerCase();
+  const terms = localAliases[normalized] ?? [normalized];
+  return terms.some(
+    (term) => categoryText.includes(term) || tagsText.includes(term),
+  );
 }
 
 /** Filter and sort feed videos without mutating the input array. */

@@ -15,8 +15,8 @@ import {
   Upload,
   CircleUserRound,
   X,
-  PanelLeftClose,
-  PanelLeftOpen,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 import { IconButton } from "@/components/ui";
 import {
@@ -413,21 +413,22 @@ export default function Sidebar({
           }`}
         >
           <div
-            className={`flex items-center py-2 ${
-              collapsed ? "justify-center" : "justify-end"
+            className={`flex items-center pb-1 pt-2.5 ${
+              collapsed ? "justify-center" : "justify-end px-1"
             }`}
           >
             <IconButton
               aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+              title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
               onClick={() => setCollapsed((value) => !value)}
               size="sm"
-              variant="ghost"
-              className="text-slate-400 hover:bg-veyro-surface"
+              variant="subtle"
+              className="text-veyro-muted hover:bg-veyro-surface hover:text-white"
             >
               {collapsed ? (
-                <PanelLeftOpen size={19} />
+                <ChevronRight size={18} aria-hidden="true" />
               ) : (
-                <PanelLeftClose size={19} />
+                <ChevronLeft size={18} aria-hidden="true" />
               )}
             </IconButton>
           </div>

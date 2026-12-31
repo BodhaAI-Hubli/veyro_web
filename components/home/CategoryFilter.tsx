@@ -2,24 +2,17 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { LAUNCH_CITY } from "@/config/hubli-dharwad";
+import { CREATOR_CATEGORIES, LAUNCH_CITY } from "@/config/hubli-dharwad";
 
-const BASE_CATEGORIES = [
-  "All",
-  "Kannada Hub",
-  "AgriTech",
-  "Local Events",
-  "D2C Startups",
-  "Tech",
-  "Music",
-  "Cinematography",
-] as const;
+const LOCAL_HOME_CATEGORIES = CREATOR_CATEGORIES.filter(
+  (category) => category.slug !== "other",
+).map((category) => category.label);
 
 export function buildHomeCategories(
   districtName?: string | null,
   options?: { isSignedIn?: boolean },
 ): string[] {
-  const chips: string[] = [BASE_CATEGORIES[0]];
+  const chips: string[] = ["All"];
   if (options?.isSignedIn) {
     chips.push("Following");
   }
@@ -27,7 +20,7 @@ export function buildHomeCategories(
   if (LAUNCH_CITY.multiDistrictEnabled && cleanDistrict) {
     chips.push(`Trending in ${cleanDistrict}`);
   }
-  chips.push(...BASE_CATEGORIES.slice(1));
+  chips.push(...LOCAL_HOME_CATEGORIES);
   return chips;
 }
 
@@ -61,34 +54,35 @@ export default function CategoryFilter({
     const el = scrollRef.current;
     if (!el) return;
 
-    queueMicrotask(updateScrollButtons);
+    const frameId = requestAnimationFrame(updateScrollButtons);
     el.addEventListener("scroll", updateScrollButtons, { passive: true });
     window.addEventListener("resize", updateScrollButtons);
 
     return () => {
+      cancelAnimationFrame(frameId);
       el.removeEventListener("scroll", updateScrollButtons);
       window.removeEventListener("resize", updateScrollButtons);
     };
-  }, [updateScrollButtons, districtName]);
+  }, [updateScrollButtons, districtName, categories.length]);
 
   function scrollStrip(direction: "left" | "right") {
     const el = scrollRef.current;
     if (!el) return;
     el.scrollBy({
-      left: direction === "right" ? 200 : -200,
+      left: direction === "right" ? 220 : -220,
       behavior: "smooth",
     });
   }
 
   return (
-    <div className="relative flex min-w-0 flex-1 items-center">
+    <div className="relative flex min-w-0 flex-1 items-center overflow-hidden">
       {canScrollLeft && (
-        <div className="pointer-events-none absolute inset-y-0 left-0 z-10 flex items-center bg-gradient-to-r from-veyro-bg via-veyro-bg/95 to-transparent pr-4">
+        <div className="pointer-events-none absolute inset-y-0 left-0 z-10 flex items-center bg-gradient-to-r from-veyro-bg via-veyro-bg/95 to-transparent pr-5">
           <button
             type="button"
             onClick={() => scrollStrip("left")}
             aria-label="Scroll categories left"
-            className="pointer-events-auto flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 bg-veyro-surface text-white transition hover:border-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral"
+            className="pointer-events-auto inline-flex h-8 w-8 items-center justify-center rounded-pill border border-white/10 bg-veyro-surface text-white shadow-sm transition hover:border-white/25 hover:bg-veyro-surface-alt focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral"
           >
             <ChevronLeft size={16} aria-hidden="true" />
           </button>
@@ -98,9 +92,9 @@ export default function CategoryFilter({
       <nav
         ref={scrollRef}
         aria-label="Video categories"
-        className={`flex min-w-0 flex-1 items-center gap-2 overflow-x-auto py-0.5 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${
-          canScrollRight ? "pr-10" : "pr-2"
-        } ${canScrollLeft ? "pl-10" : ""}`}
+        className={`no-scrollbar flex min-w-0 flex-1 items-center gap-2 overflow-x-auto overflow-y-hidden py-0.5 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${
+          canScrollRight ? "pr-11" : "pr-1"
+        } ${canScrollLeft ? "pl-11" : ""}`}
       >
         {categories.map((category) => {
           const active = category === activeCategory;
@@ -111,7 +105,7 @@ export default function CategoryFilter({
               type="button"
               onClick={() => onCategoryChange(category)}
               aria-pressed={active}
-              className={`h-8 shrink-0 rounded-lg border px-3 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral ${
+              className={`h-8 shrink-0 rounded-lg border px-3 text-sm font-medium whitespace-nowrap transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral ${
                 active
                   ? "border-transparent bg-veyro-coral font-semibold text-white"
                   : "border-white/[0.08] bg-veyro-surface text-veyro-secondary hover:border-white/25 hover:text-white"
@@ -124,12 +118,12 @@ export default function CategoryFilter({
       </nav>
 
       {canScrollRight && (
-        <div className="pointer-events-none absolute inset-y-0 right-0 z-10 flex items-center bg-gradient-to-l from-veyro-bg via-veyro-bg/95 to-transparent pl-5">
+        <div className="pointer-events-none absolute inset-y-0 right-0 z-10 flex items-center bg-gradient-to-l from-veyro-bg via-veyro-bg/95 to-transparent pl-6">
           <button
             type="button"
             onClick={() => scrollStrip("right")}
             aria-label="Scroll categories right"
-            className="pointer-events-auto flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 bg-veyro-surface text-white transition hover:border-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral"
+            className="pointer-events-auto inline-flex h-8 w-8 items-center justify-center rounded-pill border border-white/10 bg-veyro-surface text-white shadow-sm transition hover:border-white/25 hover:bg-veyro-surface-alt focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-veyro-coral"
           >
             <ChevronRight size={16} aria-hidden="true" />
           </button>

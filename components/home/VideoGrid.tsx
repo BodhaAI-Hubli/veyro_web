@@ -360,7 +360,7 @@ export default function VideoGrid({
           chipBarVisible ? "translate-y-0" : "-translate-y-full"
         }`}
       >
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center justify-between gap-3">
           <CategoryFilter
             activeCategory={category}
             onCategoryChange={setCategory}
